@@ -123,3 +123,15 @@ still reported in the panel as a secondary number.
 
 All code in this repository was written for the Silicon Valley Buildathon
 (Nov 8 - Dec 15, 2026).
+
+## Repository layout
+
+- Repository root: the built static site served at https://yamatro.github.io/blinklab/
+- `source/`: the full application source (React + TypeScript + Vite). Run with
+  `cd source && npm install && npm run dev`.
+- `test-data/`: the 16 real blink-test records (`records/`), the 4 additional
+  test screens (`screens/`), and `ANALYSIS.md` with the measured results
+  (v1 Top-3 hit rate 37.5%, v2 56.3% after one calibrated parameter change;
+  n=16, holdout n=3 — suggestive, not statistically established).
+  Reproduce the analysis with `cd source && node scripts/analyze-records.ts`
+  and `node scripts/calibrate.ts`.
