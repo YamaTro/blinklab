@@ -1,0 +1,37 @@
+/**
+ * Heatmap colour mapping helpers (shared by the canvas renderer).
+ */
+
+export interface Rgb {
+  r: number
+  g: number
+  b: number
+}
+
+type Stop = { t: number; c: Rgb }
+
+const STOPS: Stop[] = [
+  { t: 0.0, c: { r: 18, g: 24, b: 48 } },
+  { t: 0.25, c: { r: 37, g: 99, b: 235 } },
+  { t: 0.5, c: { r: 139, g: 92, b: 246 } },
+  { t: 0.75, c: { r: 244, g: 114, b: 182 } },
+  { t: 1.0, c: { r: 253, g: 224, b: 71 } },
+]
+
+/** Map a 0..1 saliency value to a colour ramp (cold blue -> hot yellow). */
+export function heatColor(t: number): Rgb {
+  const v = t < 0 ? 0 : t > 1 ? 1 : t
+  for (let i = 0; i < STOPS.length - 1; i++) {
+    const a = STOPS[i]
+    const b = STOPS[i + 1]
+    if (v >= a.t && v <= b.t) {
+      const k = (v - a.t) / (b.t - a.t || 1)
+      return {
+        r: Math.round(a.c.r + (b.c.r - a.c.r) * k),
+        g: Math.round(a.c.g + (b.c.g - a.c.g) * k),
+        b: Math.round(a.c.b + (b.c.b - a.c.b) * k),
+      }
+    }
+  }
+  return STOPS[STOPS.length - 1].c
+}
