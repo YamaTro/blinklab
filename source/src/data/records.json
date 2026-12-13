@@ -1,0 +1,130 @@
+[
+  {
+    "clickX": 205,
+    "clickY": 666,
+    "imageId": "pitch-slide",
+    "secondsToClick": 7.92,
+    "sentence": "",
+    "timestamp": "2026-12-09T14:59:45.470Z"
+  },
+  {
+    "clickX": 608,
+    "clickY": 279,
+    "imageId": "pitch-slide",
+    "secondsToClick": 6.61,
+    "sentence": "",
+    "timestamp": "2026-12-09T15:00:06.342Z"
+  },
+  {
+    "clickX": 225,
+    "clickY": 646,
+    "imageId": "pitch-slide",
+    "secondsToClick": 7.8,
+    "sentence": "",
+    "timestamp": "2026-12-09T15:01:11.823Z"
+  },
+  {
+    "clickX": 627,
+    "clickY": 263,
+    "imageId": "pitch-slide",
+    "secondsToClick": 7.3,
+    "sentence": "",
+    "timestamp": "2026-12-09T15:01:43.459Z"
+  },
+  {
+    "clickX": 66,
+    "clickY": 493,
+    "imageId": "mobile-signup",
+    "secondsToClick": 7.03,
+    "sentence": "",
+    "timestamp": "2026-12-09T15:02:28.902Z"
+  },
+  {
+    "clickX": 67,
+    "clickY": 92,
+    "imageId": "mobile-signup",
+    "secondsToClick": 7.28,
+    "sentence": "",
+    "timestamp": "2026-12-09T15:02:44.796Z"
+  },
+  {
+    "clickX": 62,
+    "clickY": 510,
+    "imageId": "hackathon-page",
+    "secondsToClick": 6.5,
+    "sentence": "",
+    "timestamp": "2026-12-09T15:03:10.334Z"
+  },
+  {
+    "clickX": 929,
+    "clickY": 317,
+    "imageId": "hackathon-page",
+    "secondsToClick": 9.54,
+    "sentence": "",
+    "timestamp": "2026-12-09T15:03:32.858Z"
+  },
+  {
+    "clickX": 79,
+    "clickY": 413,
+    "imageId": "saas-landing",
+    "secondsToClick": 6.38,
+    "sentence": "英語だから分からない",
+    "timestamp": "2026-12-09T15:35:23.578Z"
+  },
+  {
+    "clickX": 1123,
+    "clickY": 240,
+    "imageId": "hackathon-page",
+    "secondsToClick": 5.66,
+    "sentence": "500ドル分のなにか何かなって感じ",
+    "timestamp": "2026-12-09T15:35:35.035Z"
+  },
+  {
+    "clickX": 244,
+    "clickY": 489,
+    "imageId": "mobile-signup",
+    "secondsToClick": 5.92,
+    "sentence": "トライアルのアカウント作るところかな",
+    "timestamp": "2026-12-09T15:35:50.716Z"
+  },
+  {
+    "clickX": 1154,
+    "clickY": 301,
+    "imageId": "pitch-slide",
+    "secondsToClick": 5.06,
+    "sentence": "グラフがあって、めっちゃ増えてる。英語はよくわからん",
+    "timestamp": "2026-12-09T15:36:10.836Z"
+  },
+  {
+    "clickX": 180,
+    "clickY": 425,
+    "imageId": "tune-01-course",
+    "secondsToClick": 6.15,
+    "sentence": "コース見たいと思ったから",
+    "timestamp": "2026-12-09T15:36:32.295Z"
+  },
+  {
+    "clickX": 755,
+    "clickY": 312,
+    "imageId": "holdout-01-shop",
+    "secondsToClick": 5.81,
+    "sentence": "何かの商品画面",
+    "timestamp": "2026-12-09T15:36:46.808Z"
+  },
+  {
+    "clickX": 169,
+    "clickY": 278,
+    "imageId": "holdout-02-delivery-mobile",
+    "secondsToClick": 5.66,
+    "sentence": "セール",
+    "timestamp": "2026-12-09T15:36:59.774Z"
+  },
+  {
+    "clickX": 958,
+    "clickY": 556,
+    "imageId": "holdout-03-news",
+    "secondsToClick": 6.13,
+    "sentence": "何かの記事で、アカウント作るろうかなって思った",
+    "timestamp": "2026-12-09T15:37:09.407Z"
+  }
+]
