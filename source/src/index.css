@@ -1,0 +1,105 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(1200px 600px at 15% -10%, rgba(56, 189, 248, 0.14), transparent 60%),
+    radial-gradient(900px 500px at 95% 0%, rgba(251, 113, 133, 0.12), transparent 55%),
+    #070b13;
+  color: #e6edf7;
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.checker {
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.04) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.04) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.04) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.04) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+canvas {
+  touch-action: none;
+}
+
+:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+.blink-quick-canvas {
+  max-width: calc(max(140px, 100svh - 15rem) * var(--screen-aspect));
+}
+
+.lab-point {
+  position: absolute;
+}
+
+.lab-rank {
+  position: absolute;
+  top: 0;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border: 1px solid #070b13;
+  border-radius: 50%;
+  color: #070b13;
+  font-size: 11px;
+  font-weight: 800;
+  transform: translateY(-50%);
+}
+
+.lab-rank-v1 {
+  right: 2px;
+  background: #fde68a;
+}
+
+.lab-rank-v2 {
+  left: 2px;
+  background: #bae6fd;
+}
+
+.lab-rank::after {
+  position: absolute;
+  top: 50%;
+  width: 4px;
+  height: 2px;
+  background: inherit;
+  content: '';
+  transform: translateY(-50%);
+}
+
+.lab-rank-v1::after {
+  left: 100%;
+}
+
+.lab-rank-v2::after {
+  right: 100%;
+}
+
+.lab-cross {
+  position: absolute;
+  color: #f0abfc;
+  font-size: 25px;
+  font-weight: 900;
+  line-height: 1;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px #070b13;
+  transform: translate(-50%, -50%);
+}
