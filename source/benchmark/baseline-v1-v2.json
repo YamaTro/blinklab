@@ -1,0 +1,524 @@
+{
+  "schemaVersion": 1,
+  "baselineCommit": "f21b9c2d27a99b717aeadd06c9e329912b9aca09",
+  "dataset": {
+    "track": "A",
+    "records": 16,
+    "screens": 8,
+    "holdoutScreenIds": [
+      "holdout-01-shop",
+      "holdout-02-delivery-mobile",
+      "holdout-03-news"
+    ]
+  },
+  "scoring": {
+    "analysisBoxPx": 256,
+    "topK": 3,
+    "hitWidthFraction": 0.12,
+    "capturePercentile": 0.8,
+    "ciMethod": "wilson",
+    "confidenceLevel": 0.95
+  },
+  "models": {
+    "v1": {
+      "contrast": 1,
+      "color": 0.75,
+      "edge": 0.8,
+      "text": 0.7,
+      "center": 0.32,
+      "smooth": 2,
+      "iorRadius": 0.13
+    },
+    "v2": {
+      "contrast": 1,
+      "color": 0.75,
+      "edge": 0.8,
+      "text": 0.7,
+      "center": 0.32,
+      "smooth": 2,
+      "iorRadius": 0.22
+    }
+  },
+  "historical": {
+    "tuning": {
+      "v1": {
+        "top3Hit": {
+          "successes": 5,
+          "n": 13,
+          "rate": 0.38461538461538464,
+          "ci95": {
+            "low": 0.17709707797762575,
+            "high": 0.6447710848733431
+          }
+        },
+        "capture": {
+          "successes": 11,
+          "n": 13,
+          "rate": 0.8461538461538461,
+          "ci95": {
+            "low": 0.5776536898051745,
+            "high": 0.9567418216419186
+          }
+        }
+      },
+      "v2": {
+        "top3Hit": {
+          "successes": 7,
+          "n": 13,
+          "rate": 0.5384615384615384,
+          "ci95": {
+            "low": 0.29143795714506004,
+            "high": 0.7679393219046169
+          }
+        },
+        "capture": {
+          "successes": 11,
+          "n": 13,
+          "rate": 0.8461538461538461,
+          "ci95": {
+            "low": 0.5776536898051745,
+            "high": 0.9567418216419186
+          }
+        }
+      }
+    },
+    "holdout": {
+      "v1": {
+        "top3Hit": {
+          "successes": 1,
+          "n": 3,
+          "rate": 0.3333333333333333,
+          "ci95": {
+            "low": 0.06149194472039621,
+            "high": 0.7923403991979522
+          }
+        },
+        "capture": {
+          "successes": 3,
+          "n": 3,
+          "rate": 1,
+          "ci95": {
+            "low": 0.4385029682449546,
+            "high": 1
+          }
+        }
+      },
+      "v2": {
+        "top3Hit": {
+          "successes": 2,
+          "n": 3,
+          "rate": 0.6666666666666666,
+          "ci95": {
+            "low": 0.2076596008020477,
+            "high": 0.9385080552796037
+          }
+        },
+        "capture": {
+          "successes": 3,
+          "n": 3,
+          "rate": 1,
+          "ci95": {
+            "low": 0.4385029682449546,
+            "high": 1
+          }
+        }
+      }
+    },
+    "all": {
+      "v1": {
+        "top3Hit": {
+          "successes": 6,
+          "n": 16,
+          "rate": 0.375,
+          "ci95": {
+            "low": 0.18481232558863633,
+            "high": 0.6135895945449727
+          }
+        },
+        "capture": {
+          "successes": 14,
+          "n": 16,
+          "rate": 0.875,
+          "ci95": {
+            "low": 0.639771727342413,
+            "high": 0.9650225122567595
+          }
+        }
+      },
+      "v2": {
+        "top3Hit": {
+          "successes": 9,
+          "n": 16,
+          "rate": 0.5625,
+          "ci95": {
+            "low": 0.331785563988119,
+            "high": 0.7690134759450765
+          }
+        },
+        "capture": {
+          "successes": 14,
+          "n": 16,
+          "rate": 0.875,
+          "ci95": {
+            "low": 0.639771727342413,
+            "high": 0.9650225122567595
+          }
+        }
+      }
+    }
+  },
+  "loocv": {
+    "method": "fixed-parameter-replay",
+    "fitsPerFold": 0,
+    "folds": [
+      {
+        "testRecordId": "ta-01"
+      },
+      {
+        "testRecordId": "ta-02"
+      },
+      {
+        "testRecordId": "ta-03"
+      },
+      {
+        "testRecordId": "ta-04"
+      },
+      {
+        "testRecordId": "ta-05"
+      },
+      {
+        "testRecordId": "ta-06"
+      },
+      {
+        "testRecordId": "ta-07"
+      },
+      {
+        "testRecordId": "ta-08"
+      },
+      {
+        "testRecordId": "ta-09"
+      },
+      {
+        "testRecordId": "ta-10"
+      },
+      {
+        "testRecordId": "ta-11"
+      },
+      {
+        "testRecordId": "ta-12"
+      },
+      {
+        "testRecordId": "ta-13"
+      },
+      {
+        "testRecordId": "ta-14"
+      },
+      {
+        "testRecordId": "ta-15"
+      },
+      {
+        "testRecordId": "ta-16"
+      }
+    ],
+    "metrics": {
+      "v1": {
+        "top3Hit": {
+          "successes": 6,
+          "n": 16,
+          "rate": 0.375,
+          "ci95": {
+            "low": 0.18481232558863633,
+            "high": 0.6135895945449727
+          }
+        },
+        "capture": {
+          "successes": 14,
+          "n": 16,
+          "rate": 0.875,
+          "ci95": {
+            "low": 0.639771727342413,
+            "high": 0.9650225122567595
+          }
+        }
+      },
+      "v2": {
+        "top3Hit": {
+          "successes": 9,
+          "n": 16,
+          "rate": 0.5625,
+          "ci95": {
+            "low": 0.331785563988119,
+            "high": 0.7690134759450765
+          }
+        },
+        "capture": {
+          "successes": 14,
+          "n": 16,
+          "rate": 0.875,
+          "ci95": {
+            "low": 0.639771727342413,
+            "high": 0.9650225122567595
+          }
+        }
+      }
+    }
+  },
+  "records": [
+    {
+      "recordId": "ta-01",
+      "screenId": "pitch-slide",
+      "split": "tuning",
+      "v1": {
+        "top3Hit": false,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.3272292700658225
+      },
+      "v2": {
+        "top3Hit": true,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.09302380134326624
+      },
+      "failureNote": null
+    },
+    {
+      "recordId": "ta-02",
+      "screenId": "pitch-slide",
+      "split": "tuning",
+      "v1": {
+        "top3Hit": true,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.030663534315542355
+      },
+      "v2": {
+        "top3Hit": true,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.036208008120306306
+      },
+      "failureNote": null
+    },
+    {
+      "recordId": "ta-03",
+      "screenId": "pitch-slide",
+      "split": "tuning",
+      "v1": {
+        "top3Hit": false,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.31288055124158615
+      },
+      "v2": {
+        "top3Hit": true,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.0764421564054559
+      },
+      "failureNote": null
+    },
+    {
+      "recordId": "ta-04",
+      "screenId": "pitch-slide",
+      "split": "tuning",
+      "v1": {
+        "top3Hit": true,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.02172373940188096
+      },
+      "v2": {
+        "top3Hit": true,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.04769987046601064
+      },
+      "failureNote": null
+    },
+    {
+      "recordId": "ta-05",
+      "screenId": "mobile-signup",
+      "split": "tuning",
+      "v1": {
+        "top3Hit": true,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.06419772507971501
+      },
+      "v2": {
+        "top3Hit": false,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.3230205178694985
+      },
+      "failureNote": null
+    },
+    {
+      "recordId": "ta-06",
+      "screenId": "mobile-signup",
+      "split": "tuning",
+      "v1": {
+        "top3Hit": false,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.23706455847099867
+      },
+      "v2": {
+        "top3Hit": false,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.24855657460960098
+      },
+      "failureNote": null
+    },
+    {
+      "recordId": "ta-07",
+      "screenId": "hackathon-page",
+      "split": "tuning",
+      "v1": {
+        "top3Hit": false,
+        "capture": false,
+        "nearestTop3WidthFraction": 0.32346958632491757
+      },
+      "v2": {
+        "top3Hit": false,
+        "capture": false,
+        "nearestTop3WidthFraction": 0.3148614316528675
+      },
+      "failureNote": null
+    },
+    {
+      "recordId": "ta-08",
+      "screenId": "hackathon-page",
+      "split": "tuning",
+      "v1": {
+        "top3Hit": true,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.10713694365838551
+      },
+      "v2": {
+        "top3Hit": true,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.07455100364093598
+      },
+      "failureNote": null
+    },
+    {
+      "recordId": "ta-09",
+      "screenId": "saas-landing",
+      "split": "tuning",
+      "v1": {
+        "top3Hit": false,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.17757281691519178
+      },
+      "v2": {
+        "top3Hit": false,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.1730228187246176
+      },
+      "failureNote": null
+    },
+    {
+      "recordId": "ta-10",
+      "screenId": "hackathon-page",
+      "split": "tuning",
+      "v1": {
+        "top3Hit": true,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.08279248960744182
+      },
+      "v2": {
+        "top3Hit": true,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.09126909036228048
+      },
+      "failureNote": null
+    },
+    {
+      "recordId": "ta-11",
+      "screenId": "mobile-signup",
+      "split": "tuning",
+      "v1": {
+        "top3Hit": false,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.13276702778371502
+      },
+      "v2": {
+        "top3Hit": false,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.14246457265217488
+      },
+      "failureNote": null
+    },
+    {
+      "recordId": "ta-12",
+      "screenId": "pitch-slide",
+      "split": "tuning",
+      "v1": {
+        "top3Hit": false,
+        "capture": false,
+        "nearestTop3WidthFraction": 0.426499540956078
+      },
+      "v2": {
+        "top3Hit": false,
+        "capture": false,
+        "nearestTop3WidthFraction": 0.4604849502077298
+      },
+      "failureNote": null
+    },
+    {
+      "recordId": "ta-13",
+      "screenId": "tune-01-course",
+      "split": "tuning",
+      "v1": {
+        "top3Hit": false,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.17802959760376286
+      },
+      "v2": {
+        "top3Hit": true,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.09953717182545095
+      },
+      "failureNote": null
+    },
+    {
+      "recordId": "ta-14",
+      "screenId": "holdout-01-shop",
+      "split": "holdout",
+      "v1": {
+        "top3Hit": false,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.17157248311651277
+      },
+      "v2": {
+        "top3Hit": true,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.09807053798928324
+      },
+      "failureNote": null
+    },
+    {
+      "recordId": "ta-15",
+      "screenId": "holdout-02-delivery-mobile",
+      "split": "holdout",
+      "v1": {
+        "top3Hit": false,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.20653647244900425
+      },
+      "v2": {
+        "top3Hit": false,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.22809301966442502
+      },
+      "failureNote": null
+    },
+    {
+      "recordId": "ta-16",
+      "screenId": "holdout-03-news",
+      "split": "holdout",
+      "v1": {
+        "top3Hit": true,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.062766487164194
+      },
+      "v2": {
+        "top3Hit": true,
+        "capture": true,
+        "nearestTop3WidthFraction": 0.08819551360824958
+      },
+      "failureNote": null
+    }
+  ]
+}
