@@ -2,22 +2,24 @@ import type { BlinkRecord } from '../components/BlinkRound'
 import { computeSaliency, type SaliencyResult } from '../engine/saliency'
 import { loadAnalysisImage, loadBundledScreen, renderPreset } from '../imageUtils'
 import { PRESETS } from '../presets/presets'
+import { replayDataset, studyModels } from './iterationEvidence'
 import records from './records.json'
 
-const HOLDOUT = new Set(['holdout-01-shop', 'holdout-02-delivery-mobile', 'holdout-03-news'])
+const HOLDOUT = new Set(replayDataset.holdoutScreenIds)
 
 type Scores = { hits: number; captured: number }
 
 function score(result: SaliencyResult, clicks: BlinkRecord[], width: number, height: number): Scores {
   const sorted = result.heatmap.slice().sort()
-  const p80 = sorted[Math.floor(sorted.length * 0.8)]
-  const fixations = result.fixations.slice(0, 3)
+  const { capturePercentile, hitWidthFraction, topK } = replayDataset
+  const p80 = sorted[Math.floor(sorted.length * capturePercentile)]
+  const fixations = result.fixations.slice(0, topK)
   let hits = 0
   let captured = 0
   for (const { clickX, clickY } of clicks) {
     const x = clickX / width
     const y = clickY / height
-    if (fixations.some((f) => Math.hypot((x - f.x) * width, (y - f.y) * height) <= 0.12 * width)) hits++
+    if (fixations.some((f) => Math.hypot((x - f.x) * width, (y - f.y) * height) <= hitWidthFraction * width)) hits++
     const mapX = Math.min(result.mapWidth - 1, Math.floor(x * result.mapWidth))
     const mapY = Math.min(result.mapHeight - 1, Math.floor(y * result.mapHeight))
     if (result.heatmap[mapY * result.mapWidth + mapX] >= p80) captured++
@@ -30,8 +32,8 @@ async function loadScreen(id: string, clicks: BlinkRecord[]) {
     PRESETS.some((preset) => preset.id === id) ? renderPreset(id) : loadBundledScreen(id),
     loadAnalysisImage(id),
   ])
-  const v1 = computeSaliency(pixels, { params: { iorRadius: 0.13 } })
-  const v2 = computeSaliency(pixels)
+  const v1 = computeSaliency(pixels, { params: studyModels.v1 })
+  const v2 = computeSaliency(pixels, { params: studyModels.v2 })
   const { width, height } = image
   return {
     id,
@@ -40,25 +42,16 @@ async function loadScreen(id: string, clicks: BlinkRecord[]) {
     width,
     height,
     clicks,
-    fixations: { v1: v1.fixations.slice(0, 3), v2: v2.fixations.slice(0, 3) },
+    fixations: {
+      v1: v1.fixations.slice(0, replayDataset.topK),
+      v2: v2.fixations.slice(0, replayDataset.topK),
+    },
     v1: score(v1, clicks, width, height),
     v2: score(v2, clicks, width, height),
   }
 }
 
 export type StudyScreen = Awaited<ReturnType<typeof loadScreen>>
-
-function summarize(screens: StudyScreen[]) {
-  const total = { n: 0, v1: { hits: 0, captured: 0 }, v2: { hits: 0, captured: 0 } }
-  for (const screen of screens) {
-    total.n += screen.clicks.length
-    total.v1.hits += screen.v1.hits
-    total.v1.captured += screen.v1.captured
-    total.v2.hits += screen.v2.hits
-    total.v2.captured += screen.v2.captured
-  }
-  return total
-}
 
 async function loadStudy() {
   const grouped = new Map(PRESETS.map(({ id }) => [id, [] as BlinkRecord[]]))
@@ -67,13 +60,7 @@ async function loadStudy() {
     if (clicks) clicks.push(record)
     else grouped.set(record.imageId, [record])
   }
-  const screens = await Promise.all([...grouped].map(([id, clicks]) => loadScreen(id, clicks)))
-  return {
-    screens,
-    overall: summarize(screens),
-    tuning: summarize(screens.filter((screen) => !screen.holdout)),
-    holdout: summarize(screens.filter((screen) => screen.holdout)),
-  }
+  return Promise.all([...grouped].map(([id, clicks]) => loadScreen(id, clicks)))
 }
 
 export type IterationStudy = Awaited<ReturnType<typeof loadStudy>>

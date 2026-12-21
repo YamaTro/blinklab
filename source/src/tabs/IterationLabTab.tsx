@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import { loadIterationStudy, type IterationStudy, type StudyScreen } from '../data/iterationStudy'
+import {
+  calibrationDecision, evidenceSources, fixedReplay, groupedLoocv, rejectedCandidates,
+  replayDataset, studyModels, trackBHumanLabels, trackBResults, type ReplayMetric, type StudyModel,
+} from '../data/iterationEvidence'
 import type { Copy } from '../strings'
 
 type LabCopy = Copy['lab']
-type Model = 'v1' | 'v2'
-const MODELS: Model[] = ['v1', 'v2']
+const MODELS: readonly StudyModel[] = ['v1', 'v2']
 
 function rate(value: number, n: number) {
   return `${(100 * value / n).toFixed(1)}%`
@@ -61,6 +64,255 @@ function ScreenCard({ screen, title, lab }: { screen: StudyScreen; title: string
   )
 }
 
+const tableClass = 'w-full text-left text-xs tabular-nums sm:text-sm [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2'
+const tableFrame = 'rounded-xl border border-edge bg-panel/70'
+const tableHead = 'bg-white/5 text-slate-200'
+const tableBody = 'divide-y divide-edge text-slate-200'
+const evidenceHeading = 'text-lg font-bold text-white'
+const evidenceNote = 'max-w-[78ch] text-sm leading-relaxed text-slate-300'
+const replayMetrics = [
+  ['top3Hit', 'Top-3 Hit'],
+  ['capture', 'Top-20% Capture'],
+] as const
+const replayGroups = [
+  ['all', 'All records'],
+  ['tuning', 'Historical tuning'],
+  ['holdout', 'Historical holdout'],
+] as const
+
+const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 2 })
+
+function EvidenceLink({ source, children }: { source: keyof typeof evidenceSources; children: string }) {
+  const { commit, path } = evidenceSources[source]
+  return (
+    <a href={`https://github.com/YamaTro/blinklab/blob/${commit}/${path}`}
+      className="text-xs text-sky-200 underline underline-offset-4">
+      {children}
+    </a>
+  )
+}
+
+function ReplayScore({ metric }: { metric: ReplayMetric }) {
+  const { successes, n, rate, ci95 } = metric
+  return (
+    <>
+      <span className="whitespace-nowrap font-semibold">{successes}/{n} <span className="font-normal">({percent.format(rate)})</span></span>
+      <span className="block whitespace-nowrap text-slate-400">{percent.format(ci95.low)}–{percent.format(ci95.high)}</span>
+    </>
+  )
+}
+
+function FixedReplayTable() {
+  const { records, screens, confidenceLevel, hitWidthFraction, capturePercentile } = replayDataset
+  return (
+    <section className="space-y-3" aria-labelledby="fixed-replay-title">
+      <h3 id="fixed-replay-title" className={evidenceHeading}>Track A · Fixed v1/v2 replay</h3>
+      <p className={evidenceNote}>
+        Both snapshots replay a small sample of {records} first-click records across {screens} screens with zero fits.
+        The historical holdout was visible during v2 development.
+        The Wilson {percent.format(confidenceLevel)} intervals describe record-level rates.
+        Multiple clicks share screens, which limits inference from these intervals.
+      </p>
+      <div className={`overflow-hidden ${tableFrame}`}>
+        <table aria-labelledby="fixed-replay-title" className={tableClass}>
+          <thead className={tableHead}>
+            <tr>
+              <th scope="col">Sample and metric</th>
+              {MODELS.map((model) => (
+                <th scope="col" key={model} className={model === 'v1' ? 'text-amber-200' : 'text-sky-200'}>
+                  {model}
+                  <span className="block text-xs font-normal text-slate-300">Wilson {percent.format(confidenceLevel)} CI</span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className={tableBody}>
+            {replayGroups.map(([group, label]) => replayMetrics.map(([metric, title]) => (
+              <tr key={`${group}-${metric}`}>
+                <th scope="row" className="font-semibold text-white">
+                  {title}
+                  <span className="block font-normal text-slate-400">{label}</span>
+                </th>
+                {MODELS.map((model) => <td key={model}><ReplayScore metric={fixedReplay[group][model][metric]} /></td>)}
+              </tr>
+            )))}
+          </tbody>
+        </table>
+      </div>
+      <p className={evidenceNote}>
+        Top-3 Hit counts clicks whose distance from any of the first three predicted fixations is at most
+        {` ${percent.format(hitWidthFraction)}`} of the image width. Top-20% Capture counts clicks whose heatmap
+        value reaches the {capturePercentile * 100}th percentile.
+        The calibration changed the inhibition-of-return radius from {studyModels.v1.iorRadius} to {studyModels.v2.iorRadius}.
+      </p>
+      <EvidenceLink source="replay">Fixed replay benchmark JSON</EvidenceLink>
+    </section>
+  )
+}
+
+function GroupedProcedure() {
+  const { screens, top3Hit, capture, macroHit, macroCapture } = groupedLoocv
+  return (
+    <section className="space-y-3" aria-labelledby="grouped-title">
+      <h3 id="grouped-title" className={evidenceHeading}>Track A · Screen-grouped LOOCV procedure check</h3>
+      <p className={evidenceNote}>
+        Each of the {screens} leave-one-screen-out folds selects on the other {screens - 1} screens, excluding every
+        click from its held-out screen. All {screens} screens informed candidate design, so independent
+        validation would require new screens.
+      </p>
+      <div className={`overflow-hidden ${tableFrame}`}>
+        <table aria-labelledby="grouped-title" className={tableClass}>
+          <thead className={tableHead}>
+            <tr>
+              <th scope="col">Metric</th>
+              <th scope="col">Pooled clicks</th>
+              <th scope="col">Screen mean</th>
+            </tr>
+          </thead>
+          <tbody className={tableBody}>
+            <tr>
+              <th scope="row">Top-3 Hit</th>
+              <td>{top3Hit.successes}/{top3Hit.n}</td>
+              <td>{macroHit}</td>
+            </tr>
+            <tr>
+              <th scope="row">Top-20% Capture</th>
+              <td>{capture.successes}/{capture.n}</td>
+              <td>{macroCapture}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
+function TrackBTable() {
+  const groups = [
+    ['directional', 'Directional'],
+    ['stability', 'Stability'],
+    ['verificationPresets', 'Verification presets'],
+  ] as const
+
+  return (
+    <section className="space-y-3" aria-labelledby="track-b-title">
+      <h3 id="track-b-title" className={evidenceHeading}>Track B · Synthetic pair checks</h3>
+      <p className={evidenceNote}>
+        These checks measure model response to isolated edits and stability under input transforms.
+        Track B has {trackBHumanLabels} human labels for clicks or eye movements. Verification presets are a subset
+        of the directional pairs.
+      </p>
+      <div className={`overflow-hidden ${tableFrame}`}>
+        <table aria-labelledby="track-b-title" className={tableClass}>
+          <thead className={tableHead}>
+            <tr>
+              <th scope="col">Pairs passed</th>
+              <th scope="col" className="text-amber-200">v1</th>
+              <th scope="col" className="text-sky-200">v2</th>
+            </tr>
+          </thead>
+          <tbody className={tableBody}>
+            {groups.map(([group, label]) => (
+              <tr key={group}>
+                <th scope="row">{label}</th>
+                {MODELS.map((model) => {
+                  const { passed, total } = trackBResults[group][model]
+                  return <td key={model}>{passed}/{total}</td>
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <EvidenceLink source="trackB">Synthetic pair benchmark JSON</EvidenceLink>
+    </section>
+  )
+}
+
+function GateResult({ pass }: { pass: boolean }) {
+  return <span className={pass ? 'text-slate-200' : 'text-rose-200'}>{pass ? 'Pass' : 'Fail'}</span>
+}
+
+function CandidateTable() {
+  const { fullDataWinner, groupedPass, finalistTrackBEvaluated, directionalMin, directionalMinLiftOverV2,
+    maxV2DirectionalPassLosses } = calibrationDecision
+  const presets = trackBResults.verificationPresets.v2.total
+  const stability = trackBResults.stability.v2.total
+  return (
+    <section className="space-y-3" aria-labelledby="candidates-title">
+      <h3 id="candidates-title" className={evidenceHeading}>Rejected v3 candidates</h3>
+      <p className={evidenceNote}>
+        G1 selected {fullDataWinner} on the full Track A dataset. G2 checks fixed scores against the v2 floors.
+        The shared grouped procedure scored below v2 on pooled and screen-mean Hit (G3 <GateResult pass={groupedPass} />).
+        The formal G4 finalist check status is {finalistTrackBEvaluated ? 'evaluated' : 'skipped'}.
+        The table shows Track B diagnostics against
+        the G4 requirements of at least {directionalMin} directional passes, at least {directionalMinLiftOverV2} gains
+        in the directional pass count, {presets}/{presets} verification presets, {stability}/{stability} stability pairs
+        and {maxV2DirectionalPassLosses} losses of v2 directional passes.
+      </p>
+      <p className="text-xs text-slate-300 md:hidden">Scroll the table to see all gate results.</p>
+      <div className={`overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-200 ${tableFrame}`}
+        role="region" tabIndex={0} aria-labelledby="candidates-title">
+        <table aria-labelledby="candidates-title" className={`${tableClass} min-w-[42rem]`}>
+          <thead className={tableHead}>
+            <tr>
+              <th scope="col">Candidate and override</th>
+              <th scope="col">Hit</th>
+              <th scope="col">Screen mean Hit</th>
+              <th scope="col">Capture</th>
+              <th scope="col">G2 fixed</th>
+              <th scope="col">Directional</th>
+              <th scope="col">Presets</th>
+              <th scope="col">Stability</th>
+              <th scope="col">G4 conditions</th>
+            </tr>
+          </thead>
+          <tbody className={tableBody}>
+            {rejectedCandidates.map((candidate) => (
+              <tr key={candidate.id}>
+                <th scope="row" className="whitespace-nowrap font-semibold text-white">
+                  {candidate.id} <span className="block font-normal text-slate-400">{candidate.parameter} = {candidate.value}</span>
+                </th>
+                <td>{candidate.hit}</td>
+                <td>{candidate.macroHit}</td>
+                <td>{candidate.capture}</td>
+                <td><GateResult pass={candidate.fixedPass} /></td>
+                <td>{candidate.directional}</td>
+                <td>{candidate.presets}</td>
+                <td>{candidate.stability}</td>
+                <td><GateResult pass={candidate.trackBPass} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <EvidenceLink source="v3">Grouped folds and candidate gates JSON</EvidenceLink>
+    </section>
+  )
+}
+
+function BenchmarkEvidence() {
+  return (
+    <div lang="en" className="space-y-7">
+      <header className="border-l-2 border-sky-300 pl-4">
+        <h3 className="text-2xl font-bold leading-snug tracking-tight text-white sm:text-3xl">
+          Calibration decision · Retain {calibrationDecision.adoptedModel}
+        </h3>
+        <p className={`mt-2 ${evidenceNote}`}>
+          The locked tie-break favored v2 when it tied for the best screen-mean Hit and Capture on Track A.
+          All {rejectedCandidates.length} challengers fell short of the directional and preset requirements on the synthetic pairs.
+        </p>
+      </header>
+      <FixedReplayTable />
+      <div className="grid items-start gap-7 lg:grid-cols-2">
+        <GroupedProcedure />
+        <TrackBTable />
+      </div>
+      <CandidateTable />
+    </div>
+  )
+}
+
 export default function IterationLabTab({ copy }: { copy: Copy }) {
   const { lab } = copy
   const [study, setStudy] = useState<IterationStudy | null>(null)
@@ -76,56 +328,10 @@ export default function IterationLabTab({ copy }: { copy: Copy }) {
     return () => { active = false }
   }, [])
 
-  if (failed) return <p role="alert" className="text-sm text-rose-200">{lab.loadError}</p>
-  if (!study) return <p role="status" className="text-sm text-slate-300">{lab.loading}</p>
-
-  const { overall, holdout } = study
-  const captureV1 = rate(overall.v1.captured, overall.n)
-  const captureV2 = rate(overall.v2.captured, overall.n)
-  const capture = overall.v1.captured === overall.v2.captured ? lab.unchanged(captureV2) : `${captureV1} → ${captureV2}`
-
   return (
     <section className="space-y-7" aria-labelledby="lab-title">
-      <header>
-        <h2 id="lab-title" className="text-sm font-semibold text-sky-200">{copy.tabs.lab}</h2>
-        <p className="mt-2 max-w-4xl text-2xl font-bold leading-snug tracking-tight text-white sm:text-3xl">
-          {lab.headline(overall.n, rate(overall.v1.hits, overall.n), rate(overall.v2.hits, overall.n), capture)}
-        </p>
-        <p className="mt-3 max-w-prose text-sm leading-relaxed text-slate-300">{lab.caveat(overall.n, holdout.n)}</p>
-      </header>
-
-      <div className="overflow-hidden rounded-xl border border-edge bg-panel/70">
-        <table className="w-full table-fixed text-left text-xs sm:text-sm" aria-label={`${lab.hit} / ${lab.capture}`}>
-          <thead className="bg-white/5 text-slate-200">
-            <tr>
-              <th className="w-[30%] p-2 sm:p-3" scope="col">{lab.tests(overall.n)}</th>
-              <th className="p-2 sm:p-3" scope="col">{lab.hit}<span className="block font-normal text-slate-400">{lab.v1} → {lab.v2}</span></th>
-              <th className="p-2 sm:p-3" scope="col">{lab.capture}<span className="block font-normal text-slate-400">{lab.v1} → {lab.v2}</span></th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-edge">
-            {(['overall', 'tuning', 'holdout'] as const).map((group) => {
-              const { n, v1, v2 } = study[group]
-              return (
-                <tr key={group}>
-                  <th className="p-2 font-semibold text-white sm:p-3" scope="row">
-                    {lab[group]} <span className="block font-normal text-slate-400">{lab.tests(n)}</span>
-                  </th>
-                  <td className="p-2 sm:p-3"><ScorePair v1={v1.hits} v2={v2.hits} n={n} /></td>
-                  <td className="p-2 sm:p-3"><ScorePair v1={v1.captured} v2={v2.captured} n={n} /></td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="grid gap-3 text-sm leading-relaxed text-slate-300 lg:grid-cols-3 lg:gap-6">
-        <p>{lab.methodology}</p>
-        <p>{lab.calibration}</p>
-        <p>{lab.observation}</p>
-      </div>
-
+      <h2 id="lab-title" className="text-sm font-semibold text-sky-200">{copy.tabs.lab}</h2>
+      <BenchmarkEvidence />
       <section className="space-y-3" aria-labelledby="lab-screens-title">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 id="lab-screens-title" className="text-lg font-bold text-white">{lab.screens}</h3>
@@ -135,12 +341,16 @@ export default function IterationLabTab({ copy }: { copy: Copy }) {
             <li><span aria-hidden="true" className="mr-1 font-black text-fuchsia-300">×</span>{lab.human}</li>
           </ul>
         </div>
-        <div className="grid items-start gap-4 md:grid-cols-2">
-          {study.screens.map((screen) => (
-            <ScreenCard key={screen.id} screen={screen} lab={lab}
-              title={copy.predict.presets[screen.id]?.name ?? lab.studyScreens[screen.id] ?? screen.id} />
-          ))}
-        </div>
+        {failed && <p role="alert" className="text-sm text-rose-200">{lab.loadError}</p>}
+        {!failed && !study && <p role="status" className="text-sm text-slate-300">{lab.loading}</p>}
+        {study && (
+          <div className="grid items-start gap-4 md:grid-cols-2">
+            {study.map((screen) => (
+              <ScreenCard key={screen.id} screen={screen} lab={lab}
+                title={copy.predict.presets[screen.id]?.name ?? lab.studyScreens[screen.id] ?? screen.id} />
+            ))}
+          </div>
+        )}
       </section>
     </section>
   )
