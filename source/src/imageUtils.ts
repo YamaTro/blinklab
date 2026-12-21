@@ -2,6 +2,7 @@
  * Browser side image helpers: preset rendering, file loading and downscaling.
  */
 
+import { analysisSize } from './engine/analysis'
 import { drawPreset, getPreset, type Ctx2D, type PresetArtwork } from './presets/presets'
 
 export interface LoadedImage {
@@ -11,7 +12,11 @@ export interface LoadedImage {
   width: number
   height: number
   canvas: HTMLCanvasElement
+  /** Unique load token so re-uploading a modified file with the same name invalidates stale cache keys. */
+  token?: string
 }
+
+let uploadSeq = 0
 
 export function renderPreset(id: string, artwork: PresetArtwork = 'original'): LoadedImage {
   const preset = getPreset(id)
@@ -28,6 +33,7 @@ export function renderPreset(id: string, artwork: PresetArtwork = 'original'): L
     width: preset.width,
     height: preset.height,
     canvas,
+    token: `preset:${preset.id}:${artwork}`,
   }
 }
 
@@ -35,6 +41,10 @@ function loadImageCanvas(url: string): Promise<HTMLCanvasElement> {
   return new Promise((resolve, reject) => {
     const img = new Image()
     img.onload = () => {
+      if (img.naturalWidth <= 0 || img.naturalHeight <= 0) {
+        reject(new Error('BlinkLab: decoded image has empty dimensions'))
+        return
+      }
       const canvas = document.createElement('canvas')
       canvas.width = img.naturalWidth
       canvas.height = img.naturalHeight
@@ -55,22 +65,44 @@ export async function loadImageFile(file: File): Promise<LoadedImage> {
   const url = URL.createObjectURL(file)
   try {
     const canvas = await loadImageCanvas(url)
+    const seq = ++uploadSeq
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
     return {
-      id: 'upload-' + file.name.replace(/[^a-zA-Z0-9._-]/g, '_'),
+      id: 'upload-' + safeName,
       label: file.name,
       source: 'upload',
       width: canvas.width,
       height: canvas.height,
       canvas,
+      token: `upload:${seq}:${safeName}:${canvas.width}x${canvas.height}`,
     }
   } finally {
     URL.revokeObjectURL(url)
   }
 }
 
+/**
+ * Atomically decode a Before + After file pair. If either file fails to decode,
+ * this rejects so callers never apply a mixed half-updated pair.
+ */
+export async function loadImagePair(
+  beforeFile: File,
+  afterFile: File,
+): Promise<[LoadedImage, LoadedImage]> {
+  return Promise.all([loadImageFile(beforeFile), loadImageFile(afterFile)])
+}
+
 export async function loadBundledScreen(id: string): Promise<LoadedImage> {
   const canvas = await loadImageCanvas(import.meta.env.BASE_URL + 'test-screens/' + id + '.png')
-  return { id, label: id, source: 'bundled', width: canvas.width, height: canvas.height, canvas }
+  return {
+    id,
+    label: id,
+    source: 'bundled',
+    width: canvas.width,
+    height: canvas.height,
+    canvas,
+    token: `bundled:${id}`,
+  }
 }
 
 const analysisImages = new Map<string, Promise<ImageData>>()
@@ -88,6 +120,22 @@ export function loadAnalysisImage(id: string): Promise<ImageData> {
     analysisImages.set(id, pending)
   }
   return pending
+}
+
+/**
+ * Prepare working-resolution analysis pixels for the worker:
+ *  - stock presets load canonical original-art analysis PNGs,
+ *  - uploads/custom canvases downscale with analysisSize + drawScaled.
+ */
+export async function readAnalysisPixels(source: LoadedImage): Promise<ImageData> {
+  if (source.source === 'preset') {
+    return loadAnalysisImage(source.id)
+  }
+  const target = analysisSize(source.width, source.height)
+  const small = drawScaled(source.canvas, target.width, target.height)
+  const ctx = small.getContext('2d')
+  if (!ctx) throw new Error('BlinkLab: 2D canvas context is unavailable')
+  return ctx.getImageData(0, 0, small.width, small.height)
 }
 
 /** Draw an image into a new canvas scaled down to the given width. */

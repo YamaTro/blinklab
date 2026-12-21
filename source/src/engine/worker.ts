@@ -1,12 +1,13 @@
 /**
  * BlinkLab analysis worker.
  *
- * The worker owns the saliency computation so the UI never blocks. It receives
- * the working-size image (already downscaled to the analysis width by the main
- * thread), the goal CTA rectangle, the active patches and the stress mode, and
- * answers with the before and after saliency maps.
+ * The worker owns the saliency computation so the UI never blocks. It supports:
+ *  1. Single-screen patch comparison (Before = unpatched, After = patched),
+ *  2. Paired two-screenshot comparison (secondImage + secondCta, no patches),
+ *  3. Same-screenshot model comparison (params = v1, secondParams = v2).
  */
 
+import { computeThiefGridShares } from './comparison'
 import {
   applyStress,
   computeSaliency,
@@ -17,49 +18,106 @@ import {
   type SaliencyResult,
 } from './saliency'
 
+export interface WorkerImagePayload {
+  width: number
+  height: number
+  buffer: ArrayBuffer
+}
+
 export interface AnalyzeRequest {
   id: number
-  image: { width: number; height: number; buffer: ArrayBuffer }
+  revision?: number
+  image: WorkerImagePayload
+  secondImage?: WorkerImagePayload | null
   cta: NormRect | null
+  secondCta?: NormRect | null
   patches: Patch[]
   params: Partial<SaliencyParams>
+  secondParams?: Partial<SaliencyParams> | null
   mapWidth: number
   stress: 'glare' | null
 }
 
 export interface AnalyzeResponse {
   id: number
+  revision?: number
   before: SaliencyResult
   after: SaliencyResult
+  beforeThiefGrid: number[]
+  afterThiefGrid: number[]
   totalMs: number
 }
 
-self.onmessage = (event: MessageEvent<AnalyzeRequest>) => {
-  const req = event.data
-  const t0 = performance.now()
-  const base: EngineImage = {
+export function runAnalyzeRequest(req: AnalyzeRequest): AnalyzeResponse {
+  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now()
+  const baseBefore: EngineImage = {
     width: req.image.width,
     height: req.image.height,
     data: new Uint8ClampedArray(req.image.buffer),
   }
-  const stressed = applyStress(base, req.stress)
-  const before = computeSaliency(stressed, {
+  const stressedBefore = applyStress(baseBefore, req.stress)
+  const before = computeSaliency(stressedBefore, {
     cta: req.cta,
     patches: [],
     params: req.params,
     mapWidth: req.mapWidth,
   })
-  const after = computeSaliency(stressed, {
-    cta: req.cta,
-    patches: req.patches,
-    params: req.params,
-    mapWidth: req.mapWidth,
-  })
-  const response: AnalyzeResponse = {
+
+  const afterCta = req.secondCta !== undefined ? req.secondCta : req.cta
+  const afterParams = req.secondParams ?? req.params
+
+  let after: SaliencyResult
+  if (req.secondImage) {
+    const baseAfter: EngineImage = {
+      width: req.secondImage.width,
+      height: req.secondImage.height,
+      data: new Uint8ClampedArray(req.secondImage.buffer),
+    }
+    const stressedAfter = applyStress(baseAfter, req.stress)
+    after = computeSaliency(stressedAfter, {
+      cta: afterCta,
+      patches: [],
+      params: afterParams,
+      mapWidth: req.mapWidth,
+    })
+  } else {
+    after = computeSaliency(stressedBefore, {
+      cta: afterCta,
+      patches: req.secondParams ? [] : req.patches,
+      params: afterParams,
+      mapWidth: req.mapWidth,
+    })
+  }
+
+  const beforeThiefGrid = computeThiefGridShares(
+    before.heatmap,
+    before.mapWidth,
+    before.mapHeight,
+  )
+  const afterThiefGrid = computeThiefGridShares(
+    after.heatmap,
+    after.mapWidth,
+    after.mapHeight,
+  )
+
+  const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now()
+  return {
     id: req.id,
+    revision: req.revision,
     before,
     after,
-    totalMs: performance.now() - t0,
+    beforeThiefGrid,
+    afterThiefGrid,
+    totalMs: t1 - t0,
   }
-  ;(self as unknown as Worker).postMessage(response)
+}
+
+if (typeof self !== 'undefined' && 'onmessage' in self) {
+  self.onmessage = (event: MessageEvent<AnalyzeRequest>) => {
+    const response = runAnalyzeRequest(event.data)
+    ;(self as unknown as Worker).postMessage(response, [
+      response.before.heatmap.buffer,
+      response.after.heatmap.buffer,
+    ])
+  }
 }

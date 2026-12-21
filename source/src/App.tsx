@@ -1,13 +1,36 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import ControlPanel from './components/ControlPanel'
-import Stage, { type AnalysisResults, type InteractionMode } from './components/Stage'
 import BlinkRound from './components/BlinkRound'
+import ComparisonPanel, { type PairEditSide } from './components/ComparisonPanel'
+import ControlPanel from './components/ControlPanel'
 import QuickTest from './components/QuickTest'
-import { applyPatches, applyStress, type EngineImage, type NormRect, type Patch, type PatchKind } from './engine/saliency'
-import { getPreset, presetCtaRect } from './presets/presets'
-import { cloneCanvas, drawScaled, loadAnalysisImage, loadImageFile, renderPreset, type LoadedImage } from './imageUtils'
-import { ANALYSIS_BOX, analysisSize } from './engine/analysis'
+import type { AnalysisResults, InteractionMode } from './components/Stage'
+import { studyModels } from './data/iterationEvidence'
+import { ANALYSIS_BOX } from './engine/analysis'
+import {
+  buildComparisonMetrics,
+  checkFramingAlignment,
+  createRevisionTracker,
+  type ComparisonMode,
+  type ComparisonViewMode,
+} from './engine/comparison'
+import {
+  applyPatches,
+  applyStress,
+  type EngineImage,
+  type NormRect,
+  type Patch,
+  type PatchKind,
+} from './engine/saliency'
 import type { AnalyzeRequest, AnalyzeResponse } from './engine/worker'
+import {
+  cloneCanvas,
+  loadImageFile,
+  loadImagePair,
+  readAnalysisPixels,
+  renderPreset,
+  type LoadedImage,
+} from './imageUtils'
+import { getPreset, presetCtaRect } from './presets/presets'
 import { strings, type Language } from './strings'
 
 type TabId = 'predict' | 'blink' | 'lab'
@@ -18,6 +41,19 @@ const IterationLabTab = lazy(() => import('./tabs/IterationLabTab'))
 
 const DEFAULT_PRESET = getPreset('saas-landing')
 const DEFAULT_UPLOAD_CTA: NormRect = { x: 0.34, y: 0.62, w: 0.32, h: 0.1 }
+
+function defaultCtaForImage(img: LoadedImage): NormRect {
+  if (img.source === 'preset') {
+    return presetCtaRect(getPreset(img.id))
+  }
+  return { ...DEFAULT_UPLOAD_CTA }
+}
+
+function toDisplayBaseCanvas(img: LoadedImage): HTMLCanvasElement {
+  return img.source === 'preset'
+    ? renderPreset(img.id, 'predict').canvas
+    : cloneCanvas(img.canvas)
+}
 
 function buildDisplayCanvas(
   source: HTMLCanvasElement,
@@ -41,38 +77,69 @@ function buildDisplayCanvas(
   return out
 }
 
+interface SettledAnalysis {
+  revision: number
+  inputKey: string
+  results: AnalysisResults
+}
+
 export default function App() {
-  const [language, setLanguage] = useState<Language>(() => navigator.language?.startsWith('ja') ? 'ja' : 'en')
+  const [language, setLanguage] = useState<Language>(() =>
+    typeof navigator !== 'undefined' && navigator.language?.startsWith('ja') ? 'ja' : 'en',
+  )
   const [quickOpen, setQuickOpen] = useState(false)
   const copy = strings[language]
   const [tab, setTab] = useState<TabId>('predict')
-  const [image, setImage] = useState(() => renderPreset(DEFAULT_PRESET.id))
-  const [cta, setCta] = useState(() => presetCtaRect(DEFAULT_PRESET))
+
+  // Primary single-screen state (used by Current patches, Model v1 vs v2, and Blink Test)
+  const [image, setImage] = useState<LoadedImage>(() => renderPreset(DEFAULT_PRESET.id))
+  const [cta, setCta] = useState<NormRect>(() => presetCtaRect(DEFAULT_PRESET))
   const [patches, setPatches] = useState<Patch[]>([])
   const [mode, setMode] = useState<InteractionMode>('cta')
+
+  // Compare & two-screenshot state
+  const [compareMode, setCompareMode] = useState<ComparisonMode>('patches')
+  const [viewMode, setViewMode] = useState<ComparisonViewMode>('side-by-side')
+  const [pairBeforeImage, setPairBeforeImage] = useState<LoadedImage>(() =>
+    renderPreset(DEFAULT_PRESET.id),
+  )
+  const [pairAfterImage, setPairAfterImage] = useState<LoadedImage>(() =>
+    renderPreset(DEFAULT_PRESET.id),
+  )
+  const [pairBeforeCta, setPairBeforeCta] = useState<NormRect>(() => presetCtaRect(DEFAULT_PRESET))
+  const [pairAfterCta, setPairAfterCta] = useState<NormRect>(() => presetCtaRect(DEFAULT_PRESET))
+  const [pairEditSide, setPairEditSide] = useState<PairEditSide>('after')
+  const [sameFramingConfirmed, setSameFramingConfirmed] = useState(false)
+
+  // Shared presentation & stress state
   const [opacity, setOpacity] = useState(0.65)
   const [showFixations, setShowFixations] = useState<boolean[]>([true, true, true])
-  const [split, setSplit] = useState(false)
   const [splitPos, setSplitPos] = useState(0.5)
   const [stress, setStress] = useState(false)
-  const [results, setResults] = useState<AnalysisResults | null>(null)
+
+  // Settled worker results & revision protection
+  const [settled, setSettled] = useState<SettledAnalysis | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<keyof typeof copy.errors | null>(null)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const workerRef = useRef<Worker | null>(null)
   const pending = useRef(new Map<number, (res: AnalyzeResponse) => void>())
-  const requestId = useRef(0)
+  const revisionTracker = useRef(createRevisionTracker())
+  const inputKeyRef = useRef('')
+
   const presetId = image.source === 'preset' ? image.id : ''
 
   useEffect(() => {
+    if (typeof document === 'undefined') return
     document.documentElement.lang = language
     document.title = copy.metaTitle
     document.querySelector('meta[name="description"]')?.setAttribute('content', copy.metaDescription)
   }, [language, copy])
 
-  // worker
+  // Web Worker lifecycle
   useEffect(() => {
+    if (typeof Worker === 'undefined') return
     const worker = new Worker(new URL('./engine/worker.ts', import.meta.url), { type: 'module' })
     worker.onmessage = (event: MessageEvent<AnalyzeResponse>) => {
       const cb = pending.current.get(event.data.id)
@@ -89,83 +156,296 @@ export default function App() {
     return () => worker.terminate()
   }, [])
 
-  // image sources
-  const plainCanvas = useMemo(
-    () => image.source === 'preset' ? renderPreset(image.id, 'predict').canvas : cloneCanvas(image.canvas),
-    [image],
-  )
-  const beforeCanvas = useMemo(
-    () => buildDisplayCanvas(plainCanvas, [], stress),
-    [plainCanvas, stress],
-  )
-  const afterCanvas = useMemo(
-    () => buildDisplayCanvas(plainCanvas, patches, stress),
-    [plainCanvas, patches, stress],
+  // Active comparison inputs
+  const activeBeforeImage = compareMode === 'pair' ? pairBeforeImage : image
+  const activeAfterImage = compareMode === 'pair' ? pairAfterImage : image
+  const activeBeforeCta = compareMode === 'pair' ? pairBeforeCta : cta
+  const activeAfterCta = compareMode === 'pair' ? pairAfterCta : cta
+  const activePatches = useMemo(
+    () => (compareMode === 'patches' ? patches : []),
+    [compareMode, patches],
   )
 
-  // analysis
+  const autoAlignedPair =
+    compareMode === 'pair' &&
+    pairBeforeImage.source === 'preset' &&
+    pairAfterImage.source === 'preset' &&
+    pairBeforeImage.id === pairAfterImage.id
+
+  // Synchronous input revision key prevents even a 1-frame stale heatmap or delta display
+  const inputKey = useMemo(
+    () =>
+      JSON.stringify({
+        compareMode,
+        beforeToken: activeBeforeImage.token ?? activeBeforeImage.id,
+        afterToken: activeAfterImage.token ?? activeAfterImage.id,
+        beforeCta: activeBeforeCta,
+        afterCta: activeAfterCta,
+        patches: activePatches,
+        stress,
+      }),
+    [
+      compareMode,
+      activeBeforeImage,
+      activeAfterImage,
+      activeBeforeCta,
+      activeAfterCta,
+      activePatches,
+      stress,
+    ],
+  )
+  inputKeyRef.current = inputKey
+
+  const currentResults = settled && settled.inputKey === inputKey ? settled.results : null
+  const isPending = busy || currentResults === null
+
+  const framing = useMemo(
+    () =>
+      checkFramingAlignment({
+        mode: compareMode,
+        beforeDisplaySize: [activeBeforeImage.width, activeBeforeImage.height],
+        afterDisplaySize: [activeAfterImage.width, activeAfterImage.height],
+        beforeMapSize: currentResults
+          ? [currentResults.before.mapWidth, currentResults.before.mapHeight]
+          : null,
+        afterMapSize: currentResults
+          ? [currentResults.after.mapWidth, currentResults.after.mapHeight]
+          : null,
+        sameFramingConfirmed,
+        autoAlignedPair,
+        analysisBox: ANALYSIS_BOX,
+      }),
+    [
+      compareMode,
+      activeBeforeImage.width,
+      activeBeforeImage.height,
+      activeAfterImage.width,
+      activeAfterImage.height,
+      currentResults,
+      sameFramingConfirmed,
+      autoAlignedPair,
+    ],
+  )
+
+  // Fall back to Side by side automatically whenever framing alignment is lost
+  useEffect(() => {
+    if (!framing.aligned && viewMode !== 'side-by-side') {
+      setViewMode('side-by-side')
+    }
+  }, [framing.aligned, viewMode])
+
+  const comparisonMetrics = useMemo(() => {
+    if (!currentResults) return null
+    return buildComparisonMetrics({
+      before: currentResults.before,
+      after: currentResults.after,
+      beforeCta: activeBeforeCta,
+      afterCta: activeAfterCta,
+      beforeThiefGrid: currentResults.beforeThiefGrid,
+      afterThiefGrid: currentResults.afterThiefGrid,
+      aligned: framing.aligned,
+    })
+  }, [currentResults, activeBeforeCta, activeAfterCta, framing.aligned])
+
+  // Display canvases
+  const beforePlainCanvas = useMemo(
+    () => toDisplayBaseCanvas(activeBeforeImage),
+    [activeBeforeImage],
+  )
+  const afterPlainCanvas = useMemo(
+    () =>
+      activeAfterImage === activeBeforeImage
+        ? beforePlainCanvas
+        : toDisplayBaseCanvas(activeAfterImage),
+    [activeAfterImage, activeBeforeImage, beforePlainCanvas],
+  )
+  const beforeCanvas = useMemo(
+    () => buildDisplayCanvas(beforePlainCanvas, [], stress),
+    [beforePlainCanvas, stress],
+  )
+  const afterCanvas = useMemo(
+    () => buildDisplayCanvas(afterPlainCanvas, activePatches, stress),
+    [afterPlainCanvas, activePatches, stress],
+  )
+
+  // Worker dispatch with revision + request ID protection and owned ArrayBuffer transfer
   useEffect(() => {
     const worker = workerRef.current
     if (!worker) return
-    const id = ++requestId.current
+    const ticket = revisionTracker.current.issue(inputKey)
     const callbacks = pending.current
     let cancelled = false
     setBusy(true)
 
-    async function readPixels(source: LoadedImage) {
-      if (source.source === 'preset') return loadAnalysisImage(source.id)
-      const { width, height, canvas } = source
-      const target = analysisSize(width, height)
-      const small = drawScaled(canvas, target.width, target.height)
-      return small.getContext('2d')!.getImageData(0, 0, small.width, small.height)
-    }
+    const stressMode = stress ? 'glare' : null
 
-    void readPixels(image).then(({ width, height, data }) => {
-      if (cancelled) return
-      const buffer = data.slice().buffer
-      const req: AnalyzeRequest = {
-        id,
-        image: { width, height, buffer },
-        cta,
-        patches,
-        params: {},
-        mapWidth: ANALYSIS_BOX,
-        stress: stress ? 'glare' : null,
+    const dispatch = async () => {
+      if (compareMode === 'pair') {
+        const [pixBefore, pixAfter] = await Promise.all([
+          readAnalysisPixels(activeBeforeImage),
+          readAnalysisPixels(activeAfterImage),
+        ])
+        if (cancelled) return
+        const bufBefore = pixBefore.data.slice().buffer
+        const bufAfter = pixAfter.data.slice().buffer
+        const req: AnalyzeRequest = {
+          id: ticket.id,
+          revision: ticket.revision,
+          image: { width: pixBefore.width, height: pixBefore.height, buffer: bufBefore },
+          secondImage: { width: pixAfter.width, height: pixAfter.height, buffer: bufAfter },
+          cta: activeBeforeCta,
+          secondCta: activeAfterCta,
+          patches: [],
+          params: studyModels.v2,
+          secondParams: studyModels.v2,
+          mapWidth: ANALYSIS_BOX,
+          stress: stressMode,
+        }
+        callbacks.set(ticket.id, (res) => {
+          if (cancelled) return
+          if (!revisionTracker.current.accept(res.id, res.revision, inputKeyRef.current)) return
+          setSettled({ revision: ticket.revision, inputKey: ticket.inputKey, results: res })
+          setBusy(false)
+        })
+        worker.postMessage(req, [bufBefore, bufAfter])
+        return
       }
-      callbacks.set(id, (res) => {
-        setResults(res)
+
+      const pix = await readAnalysisPixels(activeBeforeImage)
+      if (cancelled) return
+      const buffer = pix.data.slice().buffer
+      const req: AnalyzeRequest =
+        compareMode === 'models'
+          ? {
+              id: ticket.id,
+              revision: ticket.revision,
+              image: { width: pix.width, height: pix.height, buffer },
+              cta: activeBeforeCta,
+              patches: [],
+              params: studyModels.v1,
+              secondParams: studyModels.v2,
+              mapWidth: ANALYSIS_BOX,
+              stress: stressMode,
+            }
+          : {
+              id: ticket.id,
+              revision: ticket.revision,
+              image: { width: pix.width, height: pix.height, buffer },
+              cta: activeBeforeCta,
+              patches: activePatches,
+              params: studyModels.v2,
+              mapWidth: ANALYSIS_BOX,
+              stress: stressMode,
+            }
+
+      callbacks.set(ticket.id, (res) => {
+        if (cancelled) return
+        if (!revisionTracker.current.accept(res.id, res.revision, inputKeyRef.current)) return
+        setSettled({ revision: ticket.revision, inputKey: ticket.inputKey, results: res })
         setBusy(false)
       })
       worker.postMessage(req, [buffer])
-    }).catch(() => {
+    }
+
+    void dispatch().catch(() => {
       if (cancelled) return
-      callbacks.delete(id)
+      callbacks.delete(ticket.id)
       setBusy(false)
       setError('analysisImage')
     })
+
     return () => {
       cancelled = true
-      callbacks.delete(id)
+      callbacks.delete(ticket.id)
     }
-  }, [image, cta, patches, stress])
+  }, [
+    inputKey,
+    compareMode,
+    activeBeforeImage,
+    activeAfterImage,
+    activeBeforeCta,
+    activeAfterCta,
+    activePatches,
+    stress,
+  ])
 
   const handleFile = useCallback(async (file: File) => {
     setError(null)
     try {
       const loaded = await loadImageFile(file)
       setImage(loaded)
-      setResults(null)
-      setCta(DEFAULT_UPLOAD_CTA)
+      setCta({ ...DEFAULT_UPLOAD_CTA })
       setPatches([])
       setMode('cta')
+      if (compareMode === 'pair') {
+        setCompareMode('patches')
+      }
     } catch {
       setError('file')
     }
+  }, [compareMode])
+
+  const handleLoadBeforeFile = useCallback(async (file: File) => {
+    setError(null)
+    try {
+      const loaded = await loadImageFile(file)
+      setPairBeforeImage(loaded)
+      setPairBeforeCta({ ...DEFAULT_UPLOAD_CTA })
+      setSameFramingConfirmed(false)
+      setPairEditSide('before')
+    } catch {
+      setError('pairFile')
+    }
   }, [])
 
-  // paste support
+  const handleLoadAfterFile = useCallback(async (file: File) => {
+    setError(null)
+    try {
+      const loaded = await loadImageFile(file)
+      setPairAfterImage(loaded)
+      setPairAfterCta({ ...DEFAULT_UPLOAD_CTA })
+      setSameFramingConfirmed(false)
+      setPairEditSide('after')
+    } catch {
+      setError('pairFile')
+    }
+  }, [])
+
+  // Atomic two-file staging: either both decode cleanly or neither side mutates
+  const handleLoadPairFiles = useCallback(async (beforeFile: File, afterFile: File) => {
+    setError(null)
+    try {
+      const [loadedBefore, loadedAfter] = await loadImagePair(beforeFile, afterFile)
+      setPairBeforeImage(loadedBefore)
+      setPairAfterImage(loadedAfter)
+      setPairBeforeCta({ ...DEFAULT_UPLOAD_CTA })
+      setPairAfterCta({ ...DEFAULT_UPLOAD_CTA })
+      setSameFramingConfirmed(false)
+      setCompareMode('pair')
+    } catch {
+      setError('pairFile')
+    }
+  }, [])
+
+  const handleSelectPairPreset = useCallback((side: PairEditSide, id: string) => {
+    setError(null)
+    const preset = getPreset(id)
+    const rendered = renderPreset(preset.id)
+    const nextCta = presetCtaRect(preset)
+    if (side === 'before') {
+      setPairBeforeImage(rendered)
+      setPairBeforeCta(nextCta)
+    } else {
+      setPairAfterImage(rendered)
+      setPairAfterCta(nextCta)
+    }
+    setSameFramingConfirmed(false)
+    setPairEditSide(side)
+  }, [])
+
+  // Clipboard paste support
   useEffect(() => {
-    if (quickOpen) return
+    if (quickOpen || typeof window === 'undefined') return
     const onPaste = (event: ClipboardEvent) => {
       const items = event.clipboardData?.items
       if (!items) return
@@ -174,7 +454,15 @@ export default function App() {
           const file = item.getAsFile()
           if (file) {
             event.preventDefault()
-            void handleFile(file)
+            if (compareMode === 'pair') {
+              if (pairEditSide === 'before') {
+                void handleLoadBeforeFile(file)
+              } else {
+                void handleLoadAfterFile(file)
+              }
+            } else {
+              void handleFile(file)
+            }
             return
           }
         }
@@ -182,16 +470,26 @@ export default function App() {
     }
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
-  })
+  }, [quickOpen, compareMode, pairEditSide, handleFile, handleLoadBeforeFile, handleLoadAfterFile])
 
   const handlePreset = useCallback((id: string) => {
     setError(null)
     const preset = getPreset(id)
     setImage(renderPreset(preset.id))
-    setResults(null)
     setCta(presetCtaRect(preset))
     setPatches([])
     setMode('cta')
+    if (compareMode === 'pair') {
+      setCompareMode('patches')
+    }
+  }, [compareMode])
+
+  const handleCompareModeChange = useCallback((nextMode: ComparisonMode) => {
+    setError(null)
+    if (nextMode !== 'patches') {
+      setMode('cta')
+    }
+    setCompareMode(nextMode)
   }, [])
 
   const handleAddPatch = useCallback((kind: PatchKind, rect: NormRect) => {
@@ -202,26 +500,34 @@ export default function App() {
   }, [])
 
   const handleResetCta = useCallback(() => {
-    if (presetId) {
-      const preset = getPreset(presetId)
-      setCta(presetCtaRect(preset))
-    } else {
-      setCta(DEFAULT_UPLOAD_CTA)
-    }
-  }, [presetId])
+    setCta(defaultCtaForImage(image))
+  }, [image])
+
+  const handleResetPairBeforeCta = useCallback(() => {
+    setPairBeforeCta(defaultCtaForImage(pairBeforeImage))
+  }, [pairBeforeImage])
+
+  const handleResetPairAfterCta = useCallback(() => {
+    setPairAfterCta(defaultCtaForImage(pairAfterImage))
+  }, [pairAfterImage])
 
   const onTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+    let next = index
+    if (e.key === 'ArrowRight') next = (index + 1) % TABS.length
+    else if (e.key === 'ArrowLeft') next = (index - 1 + TABS.length) % TABS.length
+    else if (e.key === 'Home') next = 0
+    else if (e.key === 'End') next = TABS.length - 1
+    else return
     e.preventDefault()
-    const dir = e.key === 'ArrowRight' ? 1 : -1
-    const next = (index + dir + TABS.length) % TABS.length
     const target = document.getElementById('tab-' + TABS[next]) as HTMLButtonElement | null
     target?.focus()
     setTab(TABS[next])
   }
 
   const preset = presetId ? getPreset(presetId) : null
-  const ctaLabel = preset ? copy.predict.presets[preset.id]?.ctaLabel ?? preset.ctaLabel : copy.predict.controls.uploadCta
+  const ctaLabel = preset
+    ? copy.predict.presets[preset.id]?.ctaLabel ?? preset.ctaLabel
+    : copy.predict.controls.uploadCta
 
   return (
     <div className="min-h-full">
@@ -305,7 +611,10 @@ export default function App() {
 
           <main className="mx-auto w-full max-w-[1400px] px-4 py-5">
             {error && (
-              <div className="mb-4 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-sm text-rose-200">
+              <div
+                role="alert"
+                className="mb-4 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-sm text-rose-200"
+              >
                 {copy.errors[error]}
               </div>
             )}
@@ -313,28 +622,44 @@ export default function App() {
             {tab === 'predict' && (
               <div id="panel-predict" role="tabpanel" aria-labelledby="tab-predict" className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
                 <section aria-label={copy.predict.canvasSection} className="min-w-0 space-y-3">
-                  <div className="rounded-2xl border border-edge bg-panel/60 p-3 sm:p-4">
-                    <Stage
-                      copy={copy.predict.stage}
-                      image={image}
-                      baseCanvas={beforeCanvas}
-                      afterCanvas={afterCanvas}
-                      results={results}
-                      cta={cta}
-                      onCtaChange={setCta}
-                      patches={patches}
-                      mode={mode}
-                      onAddPatch={handleAddPatch}
-                      opacity={opacity}
-                      showFixations={showFixations}
-                      split={split}
-                      splitPos={splitPos}
-                      onSplitPosChange={setSplitPos}
-                      onFileDrop={(file) => void handleFile(file)}
-                      busy={busy}
-                    />
-                    <p className="mt-3 text-xs text-slate-500">{copy.predict.hints[mode]}</p>
-                  </div>
+                  <ComparisonPanel
+                    copy={copy.predict}
+                    compareMode={compareMode}
+                    onCompareModeChange={handleCompareModeChange}
+                    viewMode={viewMode}
+                    onViewModeChange={setViewMode}
+                    framing={framing}
+                    sameFramingConfirmed={sameFramingConfirmed}
+                    onSameFramingConfirmedChange={setSameFramingConfirmed}
+                    beforeImage={activeBeforeImage}
+                    afterImage={activeAfterImage}
+                    beforeCanvas={beforeCanvas}
+                    afterCanvas={afterCanvas}
+                    beforeCta={activeBeforeCta}
+                    afterCta={activeAfterCta}
+                    onBeforeCtaChange={compareMode === 'pair' ? setPairBeforeCta : setCta}
+                    onAfterCtaChange={compareMode === 'pair' ? setPairAfterCta : setCta}
+                    onResetBeforeCta={compareMode === 'pair' ? handleResetPairBeforeCta : handleResetCta}
+                    onResetAfterCta={compareMode === 'pair' ? handleResetPairAfterCta : handleResetCta}
+                    pairEditSide={pairEditSide}
+                    onPairEditSideChange={setPairEditSide}
+                    onLoadBeforeFile={(file) => void handleLoadBeforeFile(file)}
+                    onLoadAfterFile={(file) => void handleLoadAfterFile(file)}
+                    onLoadPairFiles={(beforeFile, afterFile) => void handleLoadPairFiles(beforeFile, afterFile)}
+                    onSelectPairPreset={handleSelectPairPreset}
+                    patches={activePatches}
+                    toolMode={mode}
+                    onAddPatch={handleAddPatch}
+                    onSingleFileDrop={(file) => void handleFile(file)}
+                    opacity={opacity}
+                    showFixations={showFixations}
+                    splitPos={splitPos}
+                    onSplitPosChange={setSplitPos}
+                    results={currentResults}
+                    metrics={comparisonMetrics}
+                    pending={isPending}
+                  />
+
                   <div className="rounded-2xl border border-edge bg-panel/40 px-4 py-3 text-xs text-slate-400">
                     <h2 className="font-semibold text-slate-200">{copy.predict.howTitle}</h2>
                     <p className="mt-1">{copy.predict.howBody}</p>
@@ -343,13 +668,20 @@ export default function App() {
 
                 <aside
                   aria-label={copy.predict.controlsSection}
-                  className="h-[calc(100vh-13rem)] min-h-[420px] overflow-hidden rounded-2xl border border-edge bg-panel/60 lg:sticky lg:top-4"
+                  className="min-w-0 rounded-2xl border border-edge bg-panel/60 lg:sticky lg:top-4 lg:h-[calc(100vh-13rem)] lg:min-h-[420px] lg:overflow-hidden"
                 >
                   <ControlPanel
                     copy={copy.predict}
-                    results={results}
+                    compareMode={compareMode}
+                    onSwitchToPatches={() => handleCompareModeChange('patches')}
+                    compareTableVisible
+                    results={currentResults}
                     cta={cta}
                     ctaLabel={ctaLabel}
+                    pairBeforeCta={pairBeforeCta}
+                    pairAfterCta={pairAfterCta}
+                    onResetPairBeforeCta={handleResetPairBeforeCta}
+                    onResetPairAfterCta={handleResetPairAfterCta}
                     presetId={presetId}
                     onPresetChange={handlePreset}
                     onUploadClick={() => fileInputRef.current?.click()}
@@ -367,9 +699,9 @@ export default function App() {
                     onClearPatches={() => setPatches([])}
                     stress={stress}
                     onStressChange={setStress}
-                    split={split}
-                    onSplitChange={setSplit}
-                    busy={busy}
+                    split={viewMode === 'curtain'}
+                    onSplitChange={(checked) => setViewMode(checked ? 'curtain' : 'side-by-side')}
+                    busy={isPending}
                   />
                 </aside>
               </div>

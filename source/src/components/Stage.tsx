@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { heatColor } from '../engine/heatmap'
+import { computeDifferenceMap } from '../engine/comparison'
+import { differenceColor, heatColor } from '../engine/heatmap'
 import type { NormRect, Patch, PatchKind, SaliencyResult } from '../engine/saliency'
 import type { LoadedImage } from '../imageUtils'
 import type { Copy } from '../strings'
 
 export type InteractionMode = 'cta' | 'dim' | 'boost'
+export type StageRenderMode = 'single' | 'curtain' | 'difference'
 
 export interface AnalysisResults {
   before: SaliencyResult
   after: SaliencyResult
+  beforeThiefGrid?: number[]
+  afterThiefGrid?: number[]
   totalMs: number
 }
 
@@ -20,15 +24,25 @@ interface StageProps {
   results: AnalysisResults | null
   cta: NormRect | null
   onCtaChange: (rect: NormRect) => void
+  secondaryCta?: NormRect | null
+  secondaryCtaLabel?: string
+  ctaTagLabel?: string
   patches: Patch[]
+  showPatches?: boolean
+  allowPatchDraw?: boolean
   mode: InteractionMode
   onAddPatch: (kind: PatchKind, rect: NormRect) => void
   opacity: number
   showFixations: boolean[]
-  split: boolean
+  renderMode?: StageRenderMode
+  paneSide?: 'before' | 'after'
+  split?: boolean
   splitPos: number
   onSplitPosChange: (value: number) => void
+  curtainLabels?: [string, string]
+  canvasLabel?: string
   onFileDrop: (file: File) => void
+  onPairFilesDrop?: (beforeFile: File, afterFile: File) => void
   busy: boolean
 }
 
@@ -71,17 +85,31 @@ export default function Stage(props: StageProps) {
     results,
     cta,
     onCtaChange,
+    secondaryCta = null,
+    secondaryCtaLabel,
+    ctaTagLabel,
     patches,
+    showPatches = true,
+    allowPatchDraw = true,
     mode,
     onAddPatch,
     opacity,
     showFixations,
-    split,
+    renderMode,
+    paneSide = 'after',
+    split = false,
     splitPos,
     onSplitPosChange,
+    curtainLabels,
+    canvasLabel,
     onFileDrop,
+    onPairFilesDrop,
     busy,
   } = props
+
+  const effectiveRenderMode: StageRenderMode = renderMode ?? (split ? 'curtain' : 'single')
+  const effectiveToolMode: InteractionMode =
+    !allowPatchDraw && (mode === 'dim' || mode === 'boost') ? 'cta' : mode
 
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -89,17 +117,20 @@ export default function Stage(props: StageProps) {
   const dragRef = useRef<DragState>({ kind: 'none' })
   const [draft, setDraft] = useState<NormRect | null>(null)
   const heatCache = useRef(new WeakMap<object, HTMLCanvasElement>())
+  const diffCache = useRef(new WeakMap<object, WeakMap<object, HTMLCanvasElement>>())
 
-  // responsive sizing
+  // responsive sizing without exceeding narrow mobile viewports (375 px)
   useEffect(() => {
     const el = wrapRef.current
     if (!el) return
     const update = () => {
-      const w = Math.max(240, el.clientWidth)
-      const aspect = image ? image.width / image.height : 16 / 10
-      setBox({ w, h: Math.round(w / aspect) })
+      const measured = el.clientWidth
+      const w = Math.max(1, measured || 320)
+      const aspect = image && image.height > 0 ? image.width / image.height : 16 / 10
+      setBox({ w, h: Math.max(1, Math.round(w / aspect)) })
     }
     update()
+    if (typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(update)
     ro.observe(el)
     return () => ro.disconnect()
@@ -127,6 +158,42 @@ export default function Stage(props: StageProps) {
     heatCache.current.set(res, canvas)
     return canvas
   }, [])
+
+  const diffCanvasFor = useCallback(
+    (beforeRes: SaliencyResult, afterRes: SaliencyResult): HTMLCanvasElement | null => {
+      let byAfter = diffCache.current.get(beforeRes)
+      if (byAfter) {
+        const hit = byAfter.get(afterRes)
+        if (hit) return hit
+      }
+      const diff = computeDifferenceMap(beforeRes, afterRes)
+      if (!diff) return null
+      const canvas = document.createElement('canvas')
+      canvas.width = afterRes.mapWidth
+      canvas.height = afterRes.mapHeight
+      const ctx = canvas.getContext('2d')
+      if (ctx) {
+        const data = ctx.createImageData(afterRes.mapWidth, afterRes.mapHeight)
+        for (let i = 0; i < diff.length; i++) {
+          const d = diff[i]
+          const c = differenceColor(d)
+          const mag = Math.min(1, Math.abs(d))
+          data.data[i * 4] = c.r
+          data.data[i * 4 + 1] = c.g
+          data.data[i * 4 + 2] = c.b
+          data.data[i * 4 + 3] = Math.round(255 * (0.28 + 0.72 * Math.pow(mag, 0.55)))
+        }
+        ctx.putImageData(data, 0, 0)
+      }
+      if (!byAfter) {
+        byAfter = new WeakMap<object, HTMLCanvasElement>()
+        diffCache.current.set(beforeRes, byAfter)
+      }
+      byAfter.set(afterRes, canvas)
+      return canvas
+    },
+    [],
+  )
 
   // main render
   useEffect(() => {
@@ -164,7 +231,6 @@ export default function Stage(props: StageProps) {
           ctx.moveTo(px, py)
           ctx.lineTo(x, y)
           ctx.stroke()
-          // arrow head
           const ang = Math.atan2(y - py, x - px)
           ctx.fillStyle = 'rgba(255,255,255,0.92)'
           ctx.beginPath()
@@ -176,7 +242,7 @@ export default function Stage(props: StageProps) {
         }
         ctx.beginPath()
         ctx.arc(x, y, 14, 0, Math.PI * 2)
-        ctx.fillStyle = 'rgba(2,6,23,0.78)'
+        ctx.fillStyle = 'rgba(7,17,31,0.92)'
         ctx.fill()
         ctx.strokeStyle = 'rgba(56,189,248,0.95)'
         ctx.lineWidth = 2.4
@@ -199,17 +265,29 @@ export default function Stage(props: StageProps) {
       ctx.restore()
     }
 
-    const before = split ? baseCanvas : null
-    const after = afterCanvas ?? baseCanvas
+    const drawDiff = (beforeRes: SaliencyResult | undefined, afterRes: SaliencyResult | undefined) => {
+      if (!beforeRes || !afterRes || opacity <= 0) return
+      const dc = diffCanvasFor(beforeRes, afterRes)
+      if (!dc) return
+      ctx.save()
+      ctx.globalAlpha = opacity
+      ctx.imageSmoothingEnabled = true
+      ctx.drawImage(dc, 0, 0, box.w, box.h)
+      ctx.restore()
+    }
 
-    if (split && before && after) {
-      // before / after split curtain
+    const beforeSurface = baseCanvas
+    const afterSurface = afterCanvas ?? baseCanvas
+
+    if (effectiveRenderMode === 'curtain' && beforeSurface && afterSurface) {
       const cut = Math.round(box.w * splitPos)
+      const [leftLabel, rightLabel] = curtainLabels ?? [copy.before, copy.after]
+
       ctx.save()
       ctx.beginPath()
       ctx.rect(0, 0, cut, box.h)
       ctx.clip()
-      ctx.drawImage(before, 0, 0, box.w, box.h)
+      ctx.drawImage(beforeSurface, 0, 0, box.w, box.h)
       drawHeat(results?.before)
       drawFixations(results?.before)
       ctx.restore()
@@ -218,23 +296,23 @@ export default function Stage(props: StageProps) {
       ctx.beginPath()
       ctx.rect(cut, 0, box.w - cut, box.h)
       ctx.clip()
-      ctx.drawImage(after, 0, 0, box.w, box.h)
+      ctx.drawImage(afterSurface, 0, 0, box.w, box.h)
       drawHeat(results?.after)
       drawFixations(results?.after)
       ctx.restore()
 
-      // divider
+      // curtain divider & handle
       ctx.strokeStyle = 'rgba(255,255,255,0.95)'
       ctx.lineWidth = 2
       ctx.beginPath()
       ctx.moveTo(cut, 0)
       ctx.lineTo(cut, box.h)
       ctx.stroke()
-      ctx.fillStyle = 'rgba(15,23,42,0.9)'
+      ctx.fillStyle = 'rgba(15,23,42,0.92)'
       ctx.beginPath()
       ctx.arc(cut, box.h / 2, 16, 0, Math.PI * 2)
       ctx.fill()
-      ctx.strokeStyle = 'rgba(255,255,255,0.9)'
+      ctx.strokeStyle = 'rgba(255,255,255,0.92)'
       ctx.lineWidth = 2
       ctx.stroke()
       ctx.fillStyle = '#ffffff'
@@ -242,49 +320,95 @@ export default function Stage(props: StageProps) {
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       ctx.fillText('<>', cut, box.h / 2 + 1)
+
+      // top pill labels for Before / After sides
       ctx.font = '700 11px Inter, system-ui, sans-serif'
-      ctx.textAlign = 'left'
-      ctx.fillStyle = 'rgba(255,255,255,0.9)'
-      ctx.fillText(copy.before, 10, 16)
-      ctx.textAlign = 'right'
-      ctx.fillText(copy.after, box.w - 10, 16)
-    } else {
-      if (after) ctx.drawImage(after, 0, 0, box.w, box.h)
-      drawHeat(results?.after)
+      ctx.textBaseline = 'middle'
+      const drawBadge = (label: string, align: 'left' | 'right') => {
+        const padX = 7
+        const tw = ctx.measureText(label).width
+        const bw = tw + padX * 2
+        const bh = 20
+        const bx = align === 'left' ? 8 : box.w - 8 - bw
+        const by = 8
+        ctx.fillStyle = 'rgba(7,11,19,0.78)'
+        ctx.fillRect(bx, by, bw, bh)
+        ctx.strokeStyle = 'rgba(148,163,184,0.45)'
+        ctx.lineWidth = 1
+        ctx.strokeRect(bx, by, bw, bh)
+        ctx.fillStyle = '#f8fafc'
+        ctx.textAlign = 'left'
+        ctx.fillText(label, bx + padX, by + bh / 2 + 0.5)
+      }
+      drawBadge(leftLabel, 'left')
+      drawBadge(rightLabel, 'right')
+    } else if (effectiveRenderMode === 'difference') {
+      if (afterSurface) ctx.drawImage(afterSurface, 0, 0, box.w, box.h)
+      drawDiff(results?.before, results?.after)
       drawFixations(results?.after)
+    } else {
+      const paneSurface = paneSide === 'before' ? beforeSurface : afterSurface
+      const paneResult = paneSide === 'before' ? results?.before : results?.after
+      if (paneSurface) ctx.drawImage(paneSurface, 0, 0, box.w, box.h)
+      drawHeat(paneResult)
+      drawFixations(paneResult)
     }
 
     // patch rectangles
-    patches.forEach((p) => {
-      const x = p.rect.x * box.w
-      const y = p.rect.y * box.h
-      const w = p.rect.w * box.w
-      const h = p.rect.h * box.h
-      ctx.save()
-      ctx.setLineDash(p.kind === 'dim' ? [7, 5] : [])
-      ctx.lineWidth = 2
-      ctx.strokeStyle = p.kind === 'dim' ? 'rgba(148,163,184,0.95)' : 'rgba(253,224,71,0.98)'
-      ctx.strokeRect(x, y, w, h)
-      ctx.setLineDash([])
-      ctx.font = '600 11px Inter, system-ui, sans-serif'
-      ctx.textAlign = 'left'
-      ctx.textBaseline = 'bottom'
-      ctx.fillStyle = p.kind === 'dim' ? 'rgba(226,232,240,0.95)' : 'rgba(253,224,71,0.98)'
-      ctx.fillText(copy[p.kind], x + 3, y - 3)
-      ctx.restore()
-    })
+    if (showPatches) {
+      patches.forEach((p) => {
+        const x = p.rect.x * box.w
+        const y = p.rect.y * box.h
+        const w = p.rect.w * box.w
+        const h = p.rect.h * box.h
+        ctx.save()
+        ctx.setLineDash(p.kind === 'dim' ? [7, 5] : [])
+        ctx.lineWidth = 2
+        ctx.strokeStyle = p.kind === 'dim' ? 'rgba(148,163,184,0.95)' : 'rgba(253,224,71,0.98)'
+        ctx.strokeRect(x, y, w, h)
+        ctx.setLineDash([])
+        ctx.font = '600 11px Inter, system-ui, sans-serif'
+        ctx.textAlign = 'left'
+        ctx.textBaseline = 'bottom'
+        ctx.fillStyle = p.kind === 'dim' ? 'rgba(226,232,240,0.95)' : 'rgba(253,224,71,0.98)'
+        ctx.fillText(copy[p.kind], x + 3, Math.max(12, y - 3))
+        ctx.restore()
+      })
+    }
 
     // draft patch being drawn
-    if (draft) {
+    if (draft && allowPatchDraw) {
       ctx.save()
       ctx.setLineDash([6, 4])
-      ctx.strokeStyle = mode === 'dim' ? 'rgba(148,163,184,1)' : 'rgba(253,224,71,1)'
+      ctx.strokeStyle = effectiveToolMode === 'dim' ? 'rgba(148,163,184,1)' : 'rgba(253,224,71,1)'
       ctx.lineWidth = 2
       ctx.strokeRect(draft.x * box.w, draft.y * box.h, draft.w * box.w, draft.h * box.h)
       ctx.restore()
     }
 
-    // goal CTA box
+    // secondary reference CTA box (used on combined canvas in two-screenshot mode when CTAs differ)
+    if (secondaryCta) {
+      const sx = secondaryCta.x * box.w
+      const sy = secondaryCta.y * box.h
+      const sw = secondaryCta.w * box.w
+      const sh = secondaryCta.h * box.h
+      ctx.save()
+      ctx.setLineDash([4, 4])
+      ctx.lineWidth = 1.8
+      ctx.strokeStyle = 'rgba(148,163,184,0.88)'
+      ctx.strokeRect(sx, sy, sw, sh)
+      ctx.setLineDash([])
+      if (secondaryCtaLabel) {
+        ctx.fillStyle = 'rgba(226,232,240,0.9)'
+        ctx.font = '600 10px Inter, system-ui, sans-serif'
+        ctx.textAlign = 'left'
+        ctx.textBaseline = 'bottom'
+        ctx.fillText(secondaryCtaLabel, sx, Math.max(11, sy - 3))
+      }
+      ctx.restore()
+    }
+
+    // active editable goal CTA box
     if (cta) {
       const x = cta.x * box.w
       const y = cta.y * box.h
@@ -302,7 +426,7 @@ export default function Stage(props: StageProps) {
       ctx.font = '700 11px Inter, system-ui, sans-serif'
       ctx.textAlign = 'left'
       ctx.textBaseline = 'bottom'
-      ctx.fillText(copy.goal, x, y - 4)
+      ctx.fillText(ctaTagLabel ?? copy.goal, x, Math.max(12, y - 4))
       const hs = HANDLE_PX
       ctx.fillStyle = '#0b1220'
       ctx.strokeStyle = '#38bdf8'
@@ -317,7 +441,7 @@ export default function Stage(props: StageProps) {
     }
 
     if (busy) {
-      ctx.fillStyle = 'rgba(7,11,19,0.45)'
+      ctx.fillStyle = 'rgba(7,11,19,0.48)'
       ctx.fillRect(0, 0, box.w, box.h)
       ctx.fillStyle = '#e2e8f0'
       ctx.font = '600 13px Inter, system-ui, sans-serif'
@@ -325,13 +449,38 @@ export default function Stage(props: StageProps) {
       ctx.textBaseline = 'middle'
       ctx.fillText(copy.busy, box.w / 2, box.h / 2)
     }
-  }, [box, image, copy, baseCanvas, afterCanvas, results, cta, patches, opacity, showFixations, split, splitPos, draft, busy, heatCanvasFor])
+  }, [
+    box,
+    image,
+    copy,
+    baseCanvas,
+    afterCanvas,
+    results,
+    cta,
+    secondaryCta,
+    secondaryCtaLabel,
+    ctaTagLabel,
+    patches,
+    showPatches,
+    allowPatchDraw,
+    effectiveToolMode,
+    opacity,
+    showFixations,
+    effectiveRenderMode,
+    paneSide,
+    splitPos,
+    curtainLabels,
+    draft,
+    busy,
+    heatCanvasFor,
+    diffCanvasFor,
+  ])
 
   const pointerNorm = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect()
     return {
-      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
-      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
+      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width))),
+      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height))),
       px: e.clientX - rect.left,
       py: e.clientY - rect.top,
       rect,
@@ -343,13 +492,13 @@ export default function Stage(props: StageProps) {
     const p = pointerNorm(e)
     e.currentTarget.setPointerCapture(e.pointerId)
 
-    if (split && Math.abs(p.px - box.w * splitPos) < 16) {
+    if (effectiveRenderMode === 'curtain' && Math.abs(p.px - box.w * splitPos) < 18) {
       dragRef.current = { kind: 'split' }
       return
     }
 
-    if (mode === 'dim' || mode === 'boost') {
-      dragRef.current = { kind: 'draw', startX: p.x, startY: p.y, patchKind: mode }
+    if (allowPatchDraw && (effectiveToolMode === 'dim' || effectiveToolMode === 'boost')) {
+      dragRef.current = { kind: 'draw', startX: p.x, startY: p.y, patchKind: effectiveToolMode }
       setDraft({ x: p.x, y: p.y, w: 0, h: 0 })
       return
     }
@@ -384,7 +533,7 @@ export default function Stage(props: StageProps) {
     const p = pointerNorm(e)
 
     if (drag.kind === 'split') {
-      onSplitPosChange(Math.max(0.02, Math.min(0.98, p.x)))
+      onSplitPosChange(Math.max(0.0, Math.min(1.0, p.x)))
       return
     }
     if (drag.kind === 'move-cta') {
@@ -446,7 +595,7 @@ export default function Stage(props: StageProps) {
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
-    if (!cta || mode !== 'cta') return
+    if (!cta || effectiveToolMode !== 'cta') return
     const step = e.shiftKey ? 0.05 : 0.01
     let dx = 0
     let dy = 0
@@ -459,24 +608,29 @@ export default function Stage(props: StageProps) {
     onCtaChange(clampRect({ x: cta.x + dx, y: cta.y + dy, w: cta.w, h: cta.h }))
   }
 
-  const cursor = !image ? 'default' : mode === 'cta' ? 'move' : 'crosshair'
+  const cursor = !image ? 'default' : effectiveToolMode === 'cta' ? 'move' : 'crosshair'
 
   return (
     <div
       ref={wrapRef}
-      className="relative w-full select-none"
+      className="relative min-w-0 w-full select-none"
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault()
-        const file = e.dataTransfer.files && e.dataTransfer.files[0]
-        if (file) onFileDrop(file)
+        const files = e.dataTransfer.files
+        if (!files || files.length === 0) return
+        if (files.length >= 2 && onPairFilesDrop) {
+          onPairFilesDrop(files[0], files[1])
+          return
+        }
+        onFileDrop(files[0])
       }}
     >
       <canvas
         ref={canvasRef}
         tabIndex={0}
         role="img"
-        aria-label={image ? copy.image : copy.noImage}
+        aria-label={canvasLabel ?? (image ? copy.image : copy.noImage)}
         style={{ cursor }}
         className="checker block max-w-full rounded-xl border border-edge bg-ink/60"
         onPointerDown={handlePointerDown}

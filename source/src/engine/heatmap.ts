@@ -35,3 +35,29 @@ export function heatColor(t: number): Rgb {
   }
   return STOPS[STOPS.length - 1].c
 }
+
+const DIFF_NEGATIVE: Rgb = { r: 33, g: 102, b: 172 } // #2166AC (-1.0)
+const DIFF_ZERO: Rgb = { r: 241, g: 245, b: 249 } // #F1F5F9 (0.0)
+const DIFF_POSITIVE: Rgb = { r: 180, g: 83, b: 9 } // #B45309 (+1.0)
+
+/**
+ * Map a signed cellwise difference (After - Before) in [-1, +1] to a diverging
+ * blue -> neutral slate -> amber ramp (#2166AC -> #F1F5F9 -> #B45309).
+ */
+export function differenceColor(delta: number): Rgb {
+  const v = delta < -1 ? -1 : delta > 1 ? 1 : delta
+  if (v < 0) {
+    const k = -v
+    return {
+      r: Math.round(DIFF_ZERO.r + (DIFF_NEGATIVE.r - DIFF_ZERO.r) * k),
+      g: Math.round(DIFF_ZERO.g + (DIFF_NEGATIVE.g - DIFF_ZERO.g) * k),
+      b: Math.round(DIFF_ZERO.b + (DIFF_NEGATIVE.b - DIFF_ZERO.b) * k),
+    }
+  }
+  const k = v
+  return {
+    r: Math.round(DIFF_ZERO.r + (DIFF_POSITIVE.r - DIFF_ZERO.r) * k),
+    g: Math.round(DIFF_ZERO.g + (DIFF_POSITIVE.g - DIFF_ZERO.g) * k),
+    b: Math.round(DIFF_ZERO.b + (DIFF_POSITIVE.b - DIFF_ZERO.b) * k),
+  }
+}
