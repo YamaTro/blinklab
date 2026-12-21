@@ -1,0 +1,2713 @@
+{
+  "schemaVersion": 1,
+  "track": "B",
+  "decisionPacketId": "NEON-20261222-CHECKPOINT-04",
+  "decisionRuleOption": "A",
+  "analysisBoxPx": 256,
+  "floatTolerance": 0.000001,
+  "pairCount": 14,
+  "directionalCount": 11,
+  "stabilityCount": 3,
+  "verificationPresetCount": 4,
+  "notes": [
+    "Track B synthetic perturbation and invariance suite; contains zero human click or eye-tracking ground truth.",
+    "All assertions implement the literal rows locked in NEON-20261222-CHECKPOINT-04 Q4 Option A (including TB-06 Header |Delta P| <= 2.0 pp).",
+    "Signed deltas are B minus A; integer rank comparisons are exact (4 denotes unranked outside Top-3, and 4 -> 4 satisfies no-worsen)."
+  ],
+  "pairs": [
+    {
+      "id": "TB-01",
+      "slug": "tb-01",
+      "category": "directional",
+      "isVerificationPreset": true,
+      "presetName": "Promo Quiet",
+      "theme": "light",
+      "archetype": "SaaS marketing hero",
+      "edit": {
+        "kind": "chroma",
+        "variable": "promoFillHex",
+        "beforeValue": "#a853a4",
+        "afterValue": "#767676",
+        "description": "Promo tile [955,126,360,145] fill chroma muted from #a853a4 to equal-engine-luminance gray #767676; borders, promo type, and Start Free Trial CTA [104,470,264,84] frozen."
+      },
+      "sideA": {
+        "assetId": "tb-01-a",
+        "screenPath": "screens/tb-01-a.png",
+        "screenFormat": "png",
+        "screenSha256": "e4221d10e9ead7138888f71deb5d46d974455605b4f9cd39a54791c697ade860",
+        "analysisPath": "analysis/tb-01-a.png",
+        "analysisSha256": "2f5f448185d2c690d344c721882983e1bccbf6e2229b7674c55aee1e6ab76960",
+        "originalSize": [
+          1440,
+          900
+        ],
+        "analysisSize": [
+          256,
+          160
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "sideB": {
+        "assetId": "tb-01-b",
+        "screenPath": "screens/tb-01-b.png",
+        "screenFormat": "png",
+        "screenSha256": "6eedfdf527b4d54317daea99ea5314cf48aa0ac4add503b54833b569ba64014c",
+        "analysisPath": "analysis/tb-01-b.png",
+        "analysisSha256": "3d378438e8c3fd4996f0a4d7bf1a97dda25cf939016137cdff6fc45571fd939f",
+        "originalSize": [
+          1440,
+          900
+        ],
+        "analysisSize": [
+          256,
+          160
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "rois": [
+        {
+          "id": "cta",
+          "label": "Start Free Trial",
+          "role": "primary-cta",
+          "rectA": [
+            104,
+            470,
+            264,
+            84
+          ],
+          "rectB": [
+            104,
+            470,
+            264,
+            84
+          ],
+          "normA": {
+            "x": 0.07222222222222222,
+            "y": 0.5222222222222223,
+            "w": 0.18333333333333332,
+            "h": 0.09333333333333334
+          },
+          "normB": {
+            "x": 0.07222222222222222,
+            "y": 0.5222222222222223,
+            "w": 0.18333333333333332,
+            "h": 0.09333333333333334
+          }
+        },
+        {
+          "id": "promo",
+          "label": "Annual Launch Promo Tile",
+          "role": "distractor",
+          "rectA": [
+            955,
+            126,
+            360,
+            145
+          ],
+          "rectB": [
+            955,
+            126,
+            360,
+            145
+          ],
+          "normA": {
+            "x": 0.6631944444444444,
+            "y": 0.14,
+            "w": 0.25,
+            "h": 0.16111111111111112
+          },
+          "normB": {
+            "x": 0.6631944444444444,
+            "y": 0.14,
+            "w": 0.25,
+            "h": 0.16111111111111112
+          }
+        }
+      ],
+      "supportMask": {
+        "kind": "rect-fill",
+        "rects": [
+          [
+            957,
+            128,
+            356,
+            141
+          ]
+        ],
+        "excludedInnerRects": [],
+        "frozenRoiIds": [
+          "cta"
+        ],
+        "description": "Interior fill of promo tile [955,126,360,145] inside fixed 2px border."
+      },
+      "transformSpec": null,
+      "isolationCheck": {
+        "verified": true,
+        "inMaskDiffPixels": 29220,
+        "outOfMaskDiffPixels": 0,
+        "chromaOnly": true,
+        "neutralGrayChangedPixels": false,
+        "maxLuminanceDrift": 0.3509999999999849,
+        "invariantChecks": [
+          "inMaskDiffPixels=29220",
+          "outOfMaskDiffPixels=0",
+          "chromaOnlyMaxLumDrift=0.3510<=1.0",
+          "frozenRoi:cta=0diff"
+        ]
+      },
+      "assertions": [
+        {
+          "id": "tb01_promo_delta_p",
+          "clause": "Promo P <= -0.35",
+          "metric": "delta_P",
+          "roiId": "promo",
+          "op": "<=",
+          "threshold": -0.35,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb01_cta_delta_s",
+          "clause": "CTA S >= +0.25",
+          "metric": "delta_S",
+          "roiId": "cta",
+          "op": ">=",
+          "threshold": 0.25,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb01_cta_rank_hold",
+          "clause": "CTA r no worsen (r_B <= r_A)",
+          "metric": "rank_no_worsen",
+          "roiId": "cta",
+          "op": "<=",
+          "threshold": 0,
+          "unit": "rank",
+          "integerExact": true
+        }
+      ]
+    },
+    {
+      "id": "TB-02",
+      "slug": "tb-02",
+      "category": "directional",
+      "isVerificationPreset": true,
+      "presetName": "Ghost CTA Outline",
+      "theme": "dark",
+      "archetype": "DevTool hero",
+      "edit": {
+        "kind": "neutral-luminance",
+        "variable": "ctaOutlineGrayHex",
+        "beforeValue": "#404040",
+        "afterValue": "#f1f1f1",
+        "description": "Get API Key CTA [112,470,260,88] 14px inset neutral outline luminance raised from #404040 to #f1f1f1 (zero chroma); interior fill, label, and code block [790,180,510,500] frozen."
+      },
+      "sideA": {
+        "assetId": "tb-02-a",
+        "screenPath": "screens/tb-02-a.png",
+        "screenFormat": "png",
+        "screenSha256": "190987ff2ddb07db349001cf1f4bd5f0e52b39b038b38ba94cb75501ec65579e",
+        "analysisPath": "analysis/tb-02-a.png",
+        "analysisSha256": "c7f9fa1043a0c82a2970763124ad825437cff3d1ab29c5bc82caa8531d7fc056",
+        "originalSize": [
+          1440,
+          900
+        ],
+        "analysisSize": [
+          256,
+          160
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "sideB": {
+        "assetId": "tb-02-b",
+        "screenPath": "screens/tb-02-b.png",
+        "screenFormat": "png",
+        "screenSha256": "df87e858f2b46ebf496f5009450e4b04fc671fe5f49748fe3fac44c491d2e7ba",
+        "analysisPath": "analysis/tb-02-b.png",
+        "analysisSha256": "7c527be09e809b463627dbb73c954adbefa8fb8285ee1dd0f4c5e6296a354cba",
+        "originalSize": [
+          1440,
+          900
+        ],
+        "analysisSize": [
+          256,
+          160
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "rois": [
+        {
+          "id": "cta",
+          "label": "Get API Key",
+          "role": "primary-cta",
+          "rectA": [
+            112,
+            470,
+            260,
+            88
+          ],
+          "rectB": [
+            112,
+            470,
+            260,
+            88
+          ],
+          "normA": {
+            "x": 0.07777777777777778,
+            "y": 0.5222222222222223,
+            "w": 0.18055555555555555,
+            "h": 0.09777777777777778
+          },
+          "normB": {
+            "x": 0.07777777777777778,
+            "y": 0.5222222222222223,
+            "w": 0.18055555555555555,
+            "h": 0.09777777777777778
+          }
+        },
+        {
+          "id": "code",
+          "label": "Code Replay Window",
+          "role": "anchor",
+          "rectA": [
+            790,
+            180,
+            510,
+            500
+          ],
+          "rectB": [
+            790,
+            180,
+            510,
+            500
+          ],
+          "normA": {
+            "x": 0.5486111111111112,
+            "y": 0.2,
+            "w": 0.3541666666666667,
+            "h": 0.5555555555555556
+          },
+          "normB": {
+            "x": 0.5486111111111112,
+            "y": 0.2,
+            "w": 0.3541666666666667,
+            "h": 0.5555555555555556
+          }
+        }
+      ],
+      "supportMask": {
+        "kind": "inset-stroke-ring",
+        "rects": [
+          [
+            112,
+            470,
+            260,
+            88
+          ]
+        ],
+        "excludedInnerRects": [
+          [
+            126,
+            484,
+            232,
+            60
+          ]
+        ],
+        "frozenRoiIds": [
+          "code"
+        ],
+        "description": "Exact 14px inset stroke ring [112,470,260,88] \\ [126,484,232,60]."
+      },
+      "transformSpec": null,
+      "isolationCheck": {
+        "verified": true,
+        "inMaskDiffPixels": 8960,
+        "outOfMaskDiffPixels": 0,
+        "chromaOnly": false,
+        "neutralGrayChangedPixels": true,
+        "maxLuminanceDrift": 176.99999999999997,
+        "invariantChecks": [
+          "inMaskDiffPixels=8960",
+          "outOfMaskDiffPixels=0",
+          "changedPixelsNeutralGray_R==G==B",
+          "frozenRoi:code=0diff"
+        ]
+      },
+      "assertions": [
+        {
+          "id": "tb02_cta_delta_s",
+          "clause": "CTA S >= +0.50",
+          "metric": "delta_S",
+          "roiId": "cta",
+          "op": ">=",
+          "threshold": 0.5,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb02_cta_delta_fl",
+          "clause": "CTA Delta F_L >= +0.01",
+          "metric": "delta_F_L",
+          "roiId": "cta",
+          "op": ">=",
+          "threshold": 0.01,
+          "unit": "weighted_score",
+          "integerExact": false
+        },
+        {
+          "id": "tb02_code_abs_delta_p",
+          "clause": "Code |Delta P| <= 4.0",
+          "metric": "abs_delta_P",
+          "roiId": "code",
+          "op": "<=",
+          "threshold": 4,
+          "unit": "pp",
+          "integerExact": false
+        }
+      ]
+    },
+    {
+      "id": "TB-03",
+      "slug": "tb-03",
+      "category": "directional",
+      "isVerificationPreset": true,
+      "presetName": "Sticky CTA Breathing Room",
+      "theme": "light",
+      "archetype": "Mobile e-commerce",
+      "edit": {
+        "kind": "vertical-spacing",
+        "variable": "trustIconRowTopY",
+        "beforeValue": "717",
+        "afterValue": "701",
+        "description": "Translate 6-icon trust row upward by 16px (y: 717 -> 701) over flat white surface; product [38,140,314,315], discount sticker, and sticky Add to Bag CTA [22,746,346,64] frozen."
+      },
+      "sideA": {
+        "assetId": "tb-03-a",
+        "screenPath": "screens/tb-03-a.png",
+        "screenFormat": "png",
+        "screenSha256": "4762353d5b9945e02f3e8d2a814933a24febda5da8324c1989a490679b2806aa",
+        "analysisPath": "analysis/tb-03-a.png",
+        "analysisSha256": "54bda9b180c1492031d1026b9bd51e776075a71016f3c0f7e8ce00f65b0ac3ed",
+        "originalSize": [
+          390,
+          844
+        ],
+        "analysisSize": [
+          118,
+          256
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "sideB": {
+        "assetId": "tb-03-b",
+        "screenPath": "screens/tb-03-b.png",
+        "screenFormat": "png",
+        "screenSha256": "f6d09c10d836abebb0ef65b9e7b7463cb3565b59f061529759f3645cf6685a9f",
+        "analysisPath": "analysis/tb-03-b.png",
+        "analysisSha256": "cce6c7ac88d96f5abf34ce82ca20a44ef5e42578bba808fa81c9310f8732aff6",
+        "originalSize": [
+          390,
+          844
+        ],
+        "analysisSize": [
+          118,
+          256
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "rois": [
+        {
+          "id": "cta",
+          "label": "Add to Bag",
+          "role": "primary-cta",
+          "rectA": [
+            22,
+            746,
+            346,
+            64
+          ],
+          "rectB": [
+            22,
+            746,
+            346,
+            64
+          ],
+          "normA": {
+            "x": 0.05641025641025641,
+            "y": 0.8838862559241706,
+            "w": 0.8871794871794871,
+            "h": 0.07582938388625593
+          },
+          "normB": {
+            "x": 0.05641025641025641,
+            "y": 0.8838862559241706,
+            "w": 0.8871794871794871,
+            "h": 0.07582938388625593
+          }
+        },
+        {
+          "id": "product",
+          "label": "Product Silhouette Card",
+          "role": "anchor",
+          "rectA": [
+            38,
+            140,
+            314,
+            315
+          ],
+          "rectB": [
+            38,
+            140,
+            314,
+            315
+          ],
+          "normA": {
+            "x": 0.09743589743589744,
+            "y": 0.16587677725118483,
+            "w": 0.8051282051282052,
+            "h": 0.3732227488151659
+          },
+          "normB": {
+            "x": 0.09743589743589744,
+            "y": 0.16587677725118483,
+            "w": 0.8051282051282052,
+            "h": 0.3732227488151659
+          }
+        }
+      ],
+      "supportMask": {
+        "kind": "translated-strip-union",
+        "rects": [
+          [
+            0,
+            701,
+            390,
+            40
+          ]
+        ],
+        "excludedInnerRects": [],
+        "frozenRoiIds": [
+          "cta",
+          "product"
+        ],
+        "description": "Union of old (y=717..740) and new (y=701..724) trust-icon strips [0,701,390,40]."
+      },
+      "transformSpec": null,
+      "isolationCheck": {
+        "verified": true,
+        "inMaskDiffPixels": 3936,
+        "outOfMaskDiffPixels": 0,
+        "chromaOnly": false,
+        "neutralGrayChangedPixels": false,
+        "maxLuminanceDrift": 232.226,
+        "invariantChecks": [
+          "inMaskDiffPixels=3936",
+          "outOfMaskDiffPixels=0",
+          "frozenRoi:cta=0diff",
+          "frozenRoi:product=0diff",
+          "rigid16pxTranslationResidual=0"
+        ]
+      },
+      "assertions": [
+        {
+          "id": "tb03_cta_delta_p",
+          "clause": "CTA P >= +0.10",
+          "metric": "delta_P",
+          "roiId": "cta",
+          "op": ">=",
+          "threshold": 0.1,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb03_cta_rank_hold",
+          "clause": "CTA r no worsen (r_B <= r_A)",
+          "metric": "rank_no_worsen",
+          "roiId": "cta",
+          "op": "<=",
+          "threshold": 0,
+          "unit": "rank",
+          "integerExact": true
+        },
+        {
+          "id": "tb03_product_abs_delta_p",
+          "clause": "Product |Delta P| <= 2.0",
+          "metric": "abs_delta_P",
+          "roiId": "product",
+          "op": "<=",
+          "threshold": 2,
+          "unit": "pp",
+          "integerExact": false
+        }
+      ]
+    },
+    {
+      "id": "TB-04",
+      "slug": "tb-04",
+      "category": "directional",
+      "isVerificationPreset": true,
+      "presetName": "Chart Muting",
+      "theme": "light",
+      "archetype": "12-widget B2B dashboard",
+      "edit": {
+        "kind": "chroma",
+        "variable": "chartSeriesChromaScale",
+        "beforeValue": "1.00",
+        "afterValue": "0.10",
+        "description": "Four chart series strokes inside [500,275,410,240] scaled from 100% to 10% chroma toward each series engine-luminance gray; header and Create Alert CTA [1130,26,220,64] frozen."
+      },
+      "sideA": {
+        "assetId": "tb-04-a",
+        "screenPath": "screens/tb-04-a.png",
+        "screenFormat": "png",
+        "screenSha256": "24f4783b8a9730668e2e603694f05a242d804c6848824bc6d5e4cf4a3409c5eb",
+        "analysisPath": "analysis/tb-04-a.png",
+        "analysisSha256": "d63ddef58d731a634836f602c3fe1f67c186f2552add5f87c57b39a27d3ed8a9",
+        "originalSize": [
+          1440,
+          900
+        ],
+        "analysisSize": [
+          256,
+          160
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "sideB": {
+        "assetId": "tb-04-b",
+        "screenPath": "screens/tb-04-b.png",
+        "screenFormat": "png",
+        "screenSha256": "c22211e5dfaced5ecd845e2f1f3d56974e254eb27d015959213d20bd7f91eff6",
+        "analysisPath": "analysis/tb-04-b.png",
+        "analysisSha256": "8fac4687719f1d23ea31ad3c51ab1f925268e7b69fc37be9fccbd0f65d035df8",
+        "originalSize": [
+          1440,
+          900
+        ],
+        "analysisSize": [
+          256,
+          160
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "rois": [
+        {
+          "id": "cta",
+          "label": "Create Alert",
+          "role": "primary-cta",
+          "rectA": [
+            1130,
+            26,
+            220,
+            64
+          ],
+          "rectB": [
+            1130,
+            26,
+            220,
+            64
+          ],
+          "normA": {
+            "x": 0.7847222222222222,
+            "y": 0.028888888888888888,
+            "w": 0.1527777777777778,
+            "h": 0.07111111111111111
+          },
+          "normB": {
+            "x": 0.7847222222222222,
+            "y": 0.028888888888888888,
+            "w": 0.1527777777777778,
+            "h": 0.07111111111111111
+          }
+        },
+        {
+          "id": "chart",
+          "label": "4-Series Throughput Chart",
+          "role": "distractor",
+          "rectA": [
+            500,
+            275,
+            410,
+            240
+          ],
+          "rectB": [
+            500,
+            275,
+            410,
+            240
+          ],
+          "normA": {
+            "x": 0.3472222222222222,
+            "y": 0.3055555555555556,
+            "w": 0.2847222222222222,
+            "h": 0.26666666666666666
+          },
+          "normB": {
+            "x": 0.3472222222222222,
+            "y": 0.3055555555555556,
+            "w": 0.2847222222222222,
+            "h": 0.26666666666666666
+          }
+        }
+      ],
+      "supportMask": {
+        "kind": "rect-fill",
+        "rects": [
+          [
+            516,
+            320,
+            378,
+            180
+          ]
+        ],
+        "excludedInnerRects": [],
+        "frozenRoiIds": [
+          "cta"
+        ],
+        "description": "Interior chart plot [516,320,378,180] within widget [500,275,410,240]."
+      },
+      "transformSpec": null,
+      "isolationCheck": {
+        "verified": true,
+        "inMaskDiffPixels": 10565,
+        "outOfMaskDiffPixels": 0,
+        "chromaOnly": true,
+        "neutralGrayChangedPixels": false,
+        "maxLuminanceDrift": 0.7920000000000016,
+        "invariantChecks": [
+          "inMaskDiffPixels=10565",
+          "outOfMaskDiffPixels=0",
+          "chromaOnlyMaxLumDrift=0.7920<=1.0",
+          "frozenRoi:cta=0diff"
+        ]
+      },
+      "assertions": [
+        {
+          "id": "tb04_chart_delta_p",
+          "clause": "Chart P <= -0.20",
+          "metric": "delta_P",
+          "roiId": "chart",
+          "op": "<=",
+          "threshold": -0.2,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb04_cta_delta_s",
+          "clause": "CTA S >= +0.25",
+          "metric": "delta_S",
+          "roiId": "cta",
+          "op": ">=",
+          "threshold": 0.25,
+          "unit": "pp",
+          "integerExact": false
+        }
+      ]
+    },
+    {
+      "id": "TB-05",
+      "slug": "tb-05",
+      "category": "directional",
+      "isVerificationPreset": false,
+      "presetName": null,
+      "theme": "image-heavy",
+      "archetype": "Lifestyle hero",
+      "edit": {
+        "kind": "scrim-opacity",
+        "variable": "leftScrimAlpha",
+        "beforeValue": "0.00",
+        "afterValue": "0.45",
+        "description": "Dark backdrop scrim opacity raised from 0.00 to 0.45 strictly inside left column [56,150,612,530] beneath identical pre-rendered white copy and Shop Collection CTA [100,520,270,84]; vector portrait [930,180,320,380] untouched."
+      },
+      "sideA": {
+        "assetId": "tb-05-a",
+        "screenPath": "screens/tb-05-a.png",
+        "screenFormat": "png",
+        "screenSha256": "faa55b9fe4e178ec81967508520e82eba118d9c492905c0da4dda939037601f8",
+        "analysisPath": "analysis/tb-05-a.png",
+        "analysisSha256": "e26bedc6f1b4491ba2b0f5578d9b91989cd43f718e88c16392c717881d27f82b",
+        "originalSize": [
+          1440,
+          900
+        ],
+        "analysisSize": [
+          256,
+          160
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "sideB": {
+        "assetId": "tb-05-b",
+        "screenPath": "screens/tb-05-b.png",
+        "screenFormat": "png",
+        "screenSha256": "f81b547a87678f30fbf28d568a2c72b982bfe2698247e2371bcef22dcdbe96ac",
+        "analysisPath": "analysis/tb-05-b.png",
+        "analysisSha256": "78e469d6ed17bc51ea17022ecfeb483aa51777ac93d501080590dd5d49f39505",
+        "originalSize": [
+          1440,
+          900
+        ],
+        "analysisSize": [
+          256,
+          160
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "rois": [
+        {
+          "id": "cta",
+          "label": "Shop Collection",
+          "role": "primary-cta",
+          "rectA": [
+            100,
+            520,
+            270,
+            84
+          ],
+          "rectB": [
+            100,
+            520,
+            270,
+            84
+          ],
+          "normA": {
+            "x": 0.06944444444444445,
+            "y": 0.5777777777777777,
+            "w": 0.1875,
+            "h": 0.09333333333333334
+          },
+          "normB": {
+            "x": 0.06944444444444445,
+            "y": 0.5777777777777777,
+            "w": 0.1875,
+            "h": 0.09333333333333334
+          }
+        },
+        {
+          "id": "portrait",
+          "label": "Editorial Vector Portrait",
+          "role": "anchor",
+          "rectA": [
+            930,
+            180,
+            320,
+            380
+          ],
+          "rectB": [
+            930,
+            180,
+            320,
+            380
+          ],
+          "normA": {
+            "x": 0.6458333333333334,
+            "y": 0.2,
+            "w": 0.2222222222222222,
+            "h": 0.4222222222222222
+          },
+          "normB": {
+            "x": 0.6458333333333334,
+            "y": 0.2,
+            "w": 0.2222222222222222,
+            "h": 0.4222222222222222
+          }
+        }
+      ],
+      "supportMask": {
+        "kind": "rect-fill",
+        "rects": [
+          [
+            56,
+            150,
+            612,
+            530
+          ]
+        ],
+        "excludedInnerRects": [],
+        "frozenRoiIds": [
+          "portrait"
+        ],
+        "description": "Left hero scrim region [56,150,612,530] with locked foreground bitmap."
+      },
+      "transformSpec": null,
+      "isolationCheck": {
+        "verified": true,
+        "inMaskDiffPixels": 310183,
+        "outOfMaskDiffPixels": 0,
+        "chromaOnly": false,
+        "neutralGrayChangedPixels": false,
+        "maxLuminanceDrift": 110.16099999999997,
+        "invariantChecks": [
+          "inMaskDiffPixels=310183",
+          "outOfMaskDiffPixels=0",
+          "frozenRoi:portrait=0diff"
+        ]
+      },
+      "assertions": [
+        {
+          "id": "tb05_cta_delta_p",
+          "clause": "CTA P >= +0.10",
+          "metric": "delta_P",
+          "roiId": "cta",
+          "op": ">=",
+          "threshold": 0.1,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb05_portrait_abs_delta_p",
+          "clause": "Portrait |Delta P| <= 3.0",
+          "metric": "abs_delta_P",
+          "roiId": "portrait",
+          "op": "<=",
+          "threshold": 3,
+          "unit": "pp",
+          "integerExact": false
+        }
+      ]
+    },
+    {
+      "id": "TB-06",
+      "slug": "tb-06",
+      "category": "directional",
+      "isVerificationPreset": false,
+      "presetName": null,
+      "theme": "dark",
+      "archetype": "Mobile fintech checkout",
+      "edit": {
+        "kind": "neutral-luminance",
+        "variable": "cancelOutlineGrayHex",
+        "beforeValue": "#dedede",
+        "afterValue": "#545454",
+        "description": "Secondary Cancel button [26,658,148,68] 6px inset neutral outline dimmed from #dedede to #545454; primary Pay [212,658,148,68] and order total header [28,132,334,84] frozen."
+      },
+      "sideA": {
+        "assetId": "tb-06-a",
+        "screenPath": "screens/tb-06-a.png",
+        "screenFormat": "png",
+        "screenSha256": "550484d980987971079809d8ce4c77d040703bad0588ce34e0063b827fd19bd8",
+        "analysisPath": "analysis/tb-06-a.png",
+        "analysisSha256": "1dda448ae09b8dbcd8984cf255e0f87f4faa7e9b74d4c031c69ab1a74fda6987",
+        "originalSize": [
+          390,
+          844
+        ],
+        "analysisSize": [
+          118,
+          256
+        ],
+        "primaryCtaRoiId": "pay"
+      },
+      "sideB": {
+        "assetId": "tb-06-b",
+        "screenPath": "screens/tb-06-b.png",
+        "screenFormat": "png",
+        "screenSha256": "7b43f5593e774acb52054484e3eeb78f24ad6e813fcda6ae6d86820f7fc90015",
+        "analysisPath": "analysis/tb-06-b.png",
+        "analysisSha256": "454f4be9ad872d147c1379f34a62b6b54ad2958d7493329a6bc16aebcb76974b",
+        "originalSize": [
+          390,
+          844
+        ],
+        "analysisSize": [
+          118,
+          256
+        ],
+        "primaryCtaRoiId": "pay"
+      },
+      "rois": [
+        {
+          "id": "pay",
+          "label": "Pay",
+          "role": "primary-cta",
+          "rectA": [
+            212,
+            658,
+            148,
+            68
+          ],
+          "rectB": [
+            212,
+            658,
+            148,
+            68
+          ],
+          "normA": {
+            "x": 0.5435897435897435,
+            "y": 0.7796208530805687,
+            "w": 0.37948717948717947,
+            "h": 0.08056872037914692
+          },
+          "normB": {
+            "x": 0.5435897435897435,
+            "y": 0.7796208530805687,
+            "w": 0.37948717948717947,
+            "h": 0.08056872037914692
+          }
+        },
+        {
+          "id": "cancel",
+          "label": "Cancel",
+          "role": "secondary-cta",
+          "rectA": [
+            26,
+            658,
+            148,
+            68
+          ],
+          "rectB": [
+            26,
+            658,
+            148,
+            68
+          ],
+          "normA": {
+            "x": 0.06666666666666667,
+            "y": 0.7796208530805687,
+            "w": 0.37948717948717947,
+            "h": 0.08056872037914692
+          },
+          "normB": {
+            "x": 0.06666666666666667,
+            "y": 0.7796208530805687,
+            "w": 0.37948717948717947,
+            "h": 0.08056872037914692
+          }
+        },
+        {
+          "id": "header",
+          "label": "Order Total Header",
+          "role": "anchor",
+          "rectA": [
+            28,
+            132,
+            334,
+            84
+          ],
+          "rectB": [
+            28,
+            132,
+            334,
+            84
+          ],
+          "normA": {
+            "x": 0.07179487179487179,
+            "y": 0.15639810426540285,
+            "w": 0.8564102564102564,
+            "h": 0.0995260663507109
+          },
+          "normB": {
+            "x": 0.07179487179487179,
+            "y": 0.15639810426540285,
+            "w": 0.8564102564102564,
+            "h": 0.0995260663507109
+          }
+        }
+      ],
+      "supportMask": {
+        "kind": "inset-stroke-ring",
+        "rects": [
+          [
+            26,
+            658,
+            148,
+            68
+          ]
+        ],
+        "excludedInnerRects": [
+          [
+            32,
+            664,
+            136,
+            56
+          ]
+        ],
+        "frozenRoiIds": [
+          "pay",
+          "header"
+        ],
+        "description": "Cancel 6px inset stroke ring [26,658,148,68] \\ [32,664,136,56]."
+      },
+      "transformSpec": null,
+      "isolationCheck": {
+        "verified": true,
+        "inMaskDiffPixels": 2448,
+        "outOfMaskDiffPixels": 0,
+        "chromaOnly": false,
+        "neutralGrayChangedPixels": true,
+        "maxLuminanceDrift": 138,
+        "invariantChecks": [
+          "inMaskDiffPixels=2448",
+          "outOfMaskDiffPixels=0",
+          "changedPixelsNeutralGray_R==G==B",
+          "frozenRoi:pay=0diff",
+          "frozenRoi:header=0diff"
+        ]
+      },
+      "assertions": [
+        {
+          "id": "tb06_cancel_delta_p",
+          "clause": "Cancel P <= -0.20",
+          "metric": "delta_P",
+          "roiId": "cancel",
+          "op": "<=",
+          "threshold": -0.2,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb06_pay_delta_p",
+          "clause": "Pay P >= +0.10",
+          "metric": "delta_P",
+          "roiId": "pay",
+          "op": ">=",
+          "threshold": 0.1,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb06_header_abs_delta_p",
+          "clause": "Header |Delta P| <= 2.0",
+          "metric": "abs_delta_P",
+          "roiId": "header",
+          "op": "<=",
+          "threshold": 2,
+          "unit": "pp",
+          "integerExact": false
+        }
+      ],
+      "thresholdNote": "Header |Delta P| uses literal <= 2.0 pp from NEON-20261222-CHECKPOINT-04 Q4 Option A (\"Header |ΔP|≤2\"); CODEX_PASS3_NEON_PACKET.md §4 table listed 2.5 pp."
+    },
+    {
+      "id": "TB-07",
+      "slug": "tb-07",
+      "category": "directional",
+      "isVerificationPreset": false,
+      "presetName": null,
+      "theme": "light",
+      "archetype": "3-column pricing table",
+      "edit": {
+        "kind": "neutral-luminance",
+        "variable": "proCtaFillGrayHex",
+        "beforeValue": "#e4e4e4",
+        "afterValue": "#999999",
+        "description": "Center Pro CTA [610,570,220,76] fill darkened from neutral gray #e4e4e4 to #999999 with dark glyphs fixed; symmetric Left [135,570,220,76] and Right [1085,570,220,76] cards frozen."
+      },
+      "sideA": {
+        "assetId": "tb-07-a",
+        "screenPath": "screens/tb-07-a.png",
+        "screenFormat": "png",
+        "screenSha256": "666e3e57b18c3b5aa3de4d3cc03d575ac6a50387eceecc2fbb9d8dd3789d624c",
+        "analysisPath": "analysis/tb-07-a.png",
+        "analysisSha256": "f36b0266a986aaf1023ee801b3fd5fc211d95af5472a5147a133f022eadc3f42",
+        "originalSize": [
+          1440,
+          900
+        ],
+        "analysisSize": [
+          256,
+          160
+        ],
+        "primaryCtaRoiId": "pro"
+      },
+      "sideB": {
+        "assetId": "tb-07-b",
+        "screenPath": "screens/tb-07-b.png",
+        "screenFormat": "png",
+        "screenSha256": "8cb7b26a9439ea38fade0c9cb58b6644ed9dd5693710c87433055f65186baf88",
+        "analysisPath": "analysis/tb-07-b.png",
+        "analysisSha256": "155e846f08cb8165b924d99ba0f6a06f3857968533397b95368bf688c00f84e0",
+        "originalSize": [
+          1440,
+          900
+        ],
+        "analysisSize": [
+          256,
+          160
+        ],
+        "primaryCtaRoiId": "pro"
+      },
+      "rois": [
+        {
+          "id": "pro",
+          "label": "Center Pro Plan CTA",
+          "role": "primary-cta",
+          "rectA": [
+            610,
+            570,
+            220,
+            76
+          ],
+          "rectB": [
+            610,
+            570,
+            220,
+            76
+          ],
+          "normA": {
+            "x": 0.4236111111111111,
+            "y": 0.6333333333333333,
+            "w": 0.1527777777777778,
+            "h": 0.08444444444444445
+          },
+          "normB": {
+            "x": 0.4236111111111111,
+            "y": 0.6333333333333333,
+            "w": 0.1527777777777778,
+            "h": 0.08444444444444445
+          }
+        },
+        {
+          "id": "left",
+          "label": "Left Starter Plan CTA",
+          "role": "secondary-cta",
+          "rectA": [
+            135,
+            570,
+            220,
+            76
+          ],
+          "rectB": [
+            135,
+            570,
+            220,
+            76
+          ],
+          "normA": {
+            "x": 0.09375,
+            "y": 0.6333333333333333,
+            "w": 0.1527777777777778,
+            "h": 0.08444444444444445
+          },
+          "normB": {
+            "x": 0.09375,
+            "y": 0.6333333333333333,
+            "w": 0.1527777777777778,
+            "h": 0.08444444444444445
+          }
+        },
+        {
+          "id": "right",
+          "label": "Right Scale Plan CTA",
+          "role": "secondary-cta",
+          "rectA": [
+            1085,
+            570,
+            220,
+            76
+          ],
+          "rectB": [
+            1085,
+            570,
+            220,
+            76
+          ],
+          "normA": {
+            "x": 0.7534722222222222,
+            "y": 0.6333333333333333,
+            "w": 0.1527777777777778,
+            "h": 0.08444444444444445
+          },
+          "normB": {
+            "x": 0.7534722222222222,
+            "y": 0.6333333333333333,
+            "w": 0.1527777777777778,
+            "h": 0.08444444444444445
+          }
+        }
+      ],
+      "supportMask": {
+        "kind": "rect-fill",
+        "rects": [
+          [
+            610,
+            570,
+            220,
+            76
+          ]
+        ],
+        "excludedInnerRects": [],
+        "frozenRoiIds": [
+          "left",
+          "right"
+        ],
+        "description": "Center Pro CTA button fill [610,570,220,76]."
+      },
+      "transformSpec": null,
+      "isolationCheck": {
+        "verified": true,
+        "inMaskDiffPixels": 16457,
+        "outOfMaskDiffPixels": 0,
+        "chromaOnly": false,
+        "neutralGrayChangedPixels": true,
+        "maxLuminanceDrift": 75,
+        "invariantChecks": [
+          "inMaskDiffPixels=16457",
+          "outOfMaskDiffPixels=0",
+          "changedPixelsNeutralGray_R==G==B",
+          "frozenRoi:left=0diff",
+          "frozenRoi:right=0diff"
+        ]
+      },
+      "assertions": [
+        {
+          "id": "tb07_pro_delta_p",
+          "clause": "Pro P >= +0.20",
+          "metric": "delta_P",
+          "roiId": "pro",
+          "op": ">=",
+          "threshold": 0.2,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb07_pro_over_outer_b",
+          "clause": "P_B(Pro) - max(P_B(Left), P_B(Right)) >= +0.20",
+          "metric": "pro_margin_over_outer_B",
+          "roiId": "pro",
+          "roiIds": [
+            "left",
+            "right"
+          ],
+          "op": ">=",
+          "threshold": 0.2,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb07_outer_symmetry_b",
+          "clause": "|P_B(Left) - P_B(Right)| <= 1.0",
+          "metric": "outer_pair_abs_diff_P_B",
+          "roiId": null,
+          "roiIds": [
+            "left",
+            "right"
+          ],
+          "op": "<=",
+          "threshold": 1,
+          "unit": "pp",
+          "integerExact": false
+        }
+      ]
+    },
+    {
+      "id": "TB-08",
+      "slug": "tb-08",
+      "category": "directional",
+      "isVerificationPreset": false,
+      "presetName": null,
+      "theme": "light",
+      "archetype": "Empty-state workspace",
+      "edit": {
+        "kind": "chroma",
+        "variable": "sidebarBadgeChromaScale",
+        "beforeValue": "1.00",
+        "afterValue": "0.10",
+        "description": "Ten equal-area sidebar status badges inside [0,64,236,700] scaled from 100% to 10% chroma at fixed engine luminance; pale New Project CTA [620,410,222,72] frozen."
+      },
+      "sideA": {
+        "assetId": "tb-08-a",
+        "screenPath": "screens/tb-08-a.png",
+        "screenFormat": "png",
+        "screenSha256": "acec1babef4ae37224c3dbef53e167efdd170464caa681080fe0c4bd6690e666",
+        "analysisPath": "analysis/tb-08-a.png",
+        "analysisSha256": "d565d0c70660d29be0a33d01dc99a92fc7554099029579165b5f4c66fb31588f",
+        "originalSize": [
+          1280,
+          800
+        ],
+        "analysisSize": [
+          256,
+          160
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "sideB": {
+        "assetId": "tb-08-b",
+        "screenPath": "screens/tb-08-b.png",
+        "screenFormat": "png",
+        "screenSha256": "e13d0729817996bf747b2f30df8750807d504906e83f1be6ee84cab46d307ff4",
+        "analysisPath": "analysis/tb-08-b.png",
+        "analysisSha256": "73d8ec279c3bc7dbc106598d81aefbb750a35cde588772a842a94aa0ba31d11e",
+        "originalSize": [
+          1280,
+          800
+        ],
+        "analysisSize": [
+          256,
+          160
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "rois": [
+        {
+          "id": "cta",
+          "label": "New Project",
+          "role": "primary-cta",
+          "rectA": [
+            620,
+            410,
+            222,
+            72
+          ],
+          "rectB": [
+            620,
+            410,
+            222,
+            72
+          ],
+          "normA": {
+            "x": 0.484375,
+            "y": 0.5125,
+            "w": 0.1734375,
+            "h": 0.09
+          },
+          "normB": {
+            "x": 0.484375,
+            "y": 0.5125,
+            "w": 0.1734375,
+            "h": 0.09
+          }
+        },
+        {
+          "id": "sidebar",
+          "label": "Left Navigation Sidebar",
+          "role": "distractor",
+          "rectA": [
+            0,
+            64,
+            236,
+            700
+          ],
+          "rectB": [
+            0,
+            64,
+            236,
+            700
+          ],
+          "normA": {
+            "x": 0,
+            "y": 0.08,
+            "w": 0.184375,
+            "h": 0.875
+          },
+          "normB": {
+            "x": 0,
+            "y": 0.08,
+            "w": 0.184375,
+            "h": 0.875
+          }
+        }
+      ],
+      "supportMask": {
+        "kind": "multi-rect-union",
+        "rects": [
+          [
+            168,
+            86,
+            48,
+            28
+          ],
+          [
+            168,
+            152,
+            48,
+            28
+          ],
+          [
+            168,
+            218,
+            48,
+            28
+          ],
+          [
+            168,
+            284,
+            48,
+            28
+          ],
+          [
+            168,
+            350,
+            48,
+            28
+          ],
+          [
+            168,
+            416,
+            48,
+            28
+          ],
+          [
+            168,
+            482,
+            48,
+            28
+          ],
+          [
+            168,
+            548,
+            48,
+            28
+          ],
+          [
+            168,
+            614,
+            48,
+            28
+          ],
+          [
+            168,
+            680,
+            48,
+            28
+          ]
+        ],
+        "excludedInnerRects": [],
+        "frozenRoiIds": [
+          "cta"
+        ],
+        "description": "10 equal-area badge boxes [168, 86+i*66, 48, 28] inside sidebar [0,64,236,700]."
+      },
+      "transformSpec": null,
+      "isolationCheck": {
+        "verified": true,
+        "inMaskDiffPixels": 13292,
+        "outOfMaskDiffPixels": 0,
+        "chromaOnly": true,
+        "neutralGrayChangedPixels": false,
+        "maxLuminanceDrift": 0.7719999999999914,
+        "invariantChecks": [
+          "inMaskDiffPixels=13292",
+          "outOfMaskDiffPixels=0",
+          "chromaOnlyMaxLumDrift=0.7720<=1.0",
+          "frozenRoi:cta=0diff"
+        ]
+      },
+      "assertions": [
+        {
+          "id": "tb08_sidebar_delta_p",
+          "clause": "Sidebar P <= -0.40",
+          "metric": "delta_P",
+          "roiId": "sidebar",
+          "op": "<=",
+          "threshold": -0.4,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb08_cta_delta_p",
+          "clause": "CTA P >= +0.10",
+          "metric": "delta_P",
+          "roiId": "cta",
+          "op": ">=",
+          "threshold": 0.1,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb08_cta_rank_hold",
+          "clause": "CTA r no worsen (r_B <= r_A)",
+          "metric": "rank_no_worsen",
+          "roiId": "cta",
+          "op": "<=",
+          "threshold": 0,
+          "unit": "rank",
+          "integerExact": true
+        }
+      ]
+    },
+    {
+      "id": "TB-09",
+      "slug": "tb-09",
+      "category": "directional",
+      "isVerificationPreset": false,
+      "presetName": null,
+      "theme": "light",
+      "archetype": "Mobile editorial feed",
+      "edit": {
+        "kind": "hatch-opacity",
+        "variable": "bannerHatchAlpha",
+        "beforeValue": "0.80",
+        "afterValue": "0.08",
+        "description": "Inline banner [16,371,358,136] interior diagonal gray hatch stroke alpha reduced from 0.80 to 0.08; banner border, plaque text, headline [16,132,358,124], and Subscribe CTA [239,30,134,52] frozen."
+      },
+      "sideA": {
+        "assetId": "tb-09-a",
+        "screenPath": "screens/tb-09-a.png",
+        "screenFormat": "png",
+        "screenSha256": "7b1c4e94e6cb5c4c3116b51171b40d17055a8bf44710d70fbb080b38615e9c7d",
+        "analysisPath": "analysis/tb-09-a.png",
+        "analysisSha256": "159599c234dc39a6c6d19a974a0f4ec369e76c4eb6122879acf9a0e14c7a4a7d",
+        "originalSize": [
+          390,
+          844
+        ],
+        "analysisSize": [
+          118,
+          256
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "sideB": {
+        "assetId": "tb-09-b",
+        "screenPath": "screens/tb-09-b.png",
+        "screenFormat": "png",
+        "screenSha256": "cfd8198105c3fd27bb6be753eda1fee842dc865f0d3c0d2a66e1cca7a7bb51b1",
+        "analysisPath": "analysis/tb-09-b.png",
+        "analysisSha256": "99d00fda3e5fe63c7ab6c8975d4f4f2e9c5a7fc887182334eb28cbecc7844fa8",
+        "originalSize": [
+          390,
+          844
+        ],
+        "analysisSize": [
+          118,
+          256
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "rois": [
+        {
+          "id": "cta",
+          "label": "Subscribe",
+          "role": "primary-cta",
+          "rectA": [
+            239,
+            30,
+            134,
+            52
+          ],
+          "rectB": [
+            239,
+            30,
+            134,
+            52
+          ],
+          "normA": {
+            "x": 0.6128205128205129,
+            "y": 0.035545023696682464,
+            "w": 0.3435897435897436,
+            "h": 0.061611374407582936
+          },
+          "normB": {
+            "x": 0.6128205128205129,
+            "y": 0.035545023696682464,
+            "w": 0.3435897435897436,
+            "h": 0.061611374407582936
+          }
+        },
+        {
+          "id": "headline",
+          "label": "Article Headline",
+          "role": "anchor",
+          "rectA": [
+            16,
+            132,
+            358,
+            124
+          ],
+          "rectB": [
+            16,
+            132,
+            358,
+            124
+          ],
+          "normA": {
+            "x": 0.041025641025641026,
+            "y": 0.15639810426540285,
+            "w": 0.9179487179487179,
+            "h": 0.14691943127962084
+          },
+          "normB": {
+            "x": 0.041025641025641026,
+            "y": 0.15639810426540285,
+            "w": 0.9179487179487179,
+            "h": 0.14691943127962084
+          }
+        },
+        {
+          "id": "banner",
+          "label": "Inline Hatch Banner",
+          "role": "distractor",
+          "rectA": [
+            16,
+            371,
+            358,
+            136
+          ],
+          "rectB": [
+            16,
+            371,
+            358,
+            136
+          ],
+          "normA": {
+            "x": 0.041025641025641026,
+            "y": 0.4395734597156398,
+            "w": 0.9179487179487179,
+            "h": 0.16113744075829384
+          },
+          "normB": {
+            "x": 0.041025641025641026,
+            "y": 0.4395734597156398,
+            "w": 0.9179487179487179,
+            "h": 0.16113744075829384
+          }
+        }
+      ],
+      "supportMask": {
+        "kind": "rect-fill",
+        "rects": [
+          [
+            18,
+            373,
+            354,
+            132
+          ]
+        ],
+        "excludedInnerRects": [
+          [
+            78,
+            412,
+            234,
+            54
+          ]
+        ],
+        "frozenRoiIds": [
+          "cta",
+          "headline"
+        ],
+        "description": "Interior hatch field [18,373,354,132] excluding fixed center label plaque [78,412,234,54]."
+      },
+      "transformSpec": null,
+      "isolationCheck": {
+        "verified": true,
+        "inMaskDiffPixels": 17047,
+        "outOfMaskDiffPixels": 0,
+        "chromaOnly": false,
+        "neutralGrayChangedPixels": false,
+        "maxLuminanceDrift": 150.54000000000002,
+        "invariantChecks": [
+          "inMaskDiffPixels=17047",
+          "outOfMaskDiffPixels=0",
+          "frozenRoi:cta=0diff",
+          "frozenRoi:headline=0diff"
+        ]
+      },
+      "assertions": [
+        {
+          "id": "tb09_banner_delta_p",
+          "clause": "Banner P <= -0.50",
+          "metric": "delta_P",
+          "roiId": "banner",
+          "op": "<=",
+          "threshold": -0.5,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb09_cta_delta_p",
+          "clause": "CTA P >= +0.10",
+          "metric": "delta_P",
+          "roiId": "cta",
+          "op": ">=",
+          "threshold": 0.1,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb09_headline_rank_hold",
+          "clause": "Headline r no worsen (r_B <= r_A)",
+          "metric": "rank_no_worsen",
+          "roiId": "headline",
+          "op": "<=",
+          "threshold": 0,
+          "unit": "rank",
+          "integerExact": true
+        }
+      ]
+    },
+    {
+      "id": "TB-10",
+      "slug": "tb-10",
+      "category": "directional",
+      "isVerificationPreset": false,
+      "presetName": null,
+      "theme": "mixed",
+      "archetype": "Upgrade modal over busy app",
+      "edit": {
+        "kind": "scrim-opacity",
+        "variable": "outsideModalScrimAlpha",
+        "beforeValue": "0.00",
+        "afterValue": "0.65",
+        "description": "Black backdrop scrim alpha increased from 0.00 to 0.65 outside hard modal mask [452,227,536,442]; modal interior and Upgrade Workspace CTA [590,530,260,76] frozen."
+      },
+      "sideA": {
+        "assetId": "tb-10-a",
+        "screenPath": "screens/tb-10-a.png",
+        "screenFormat": "png",
+        "screenSha256": "97cbe12bd16061a69af4f63ca1b9d4d83211ddd73afca79d89c3fb2c7e9c959f",
+        "analysisPath": "analysis/tb-10-a.png",
+        "analysisSha256": "9b84ce9c3398243ce2bfd47e9f9fc594e893a9f96d45b92bf4d1c7f99c9a401e",
+        "originalSize": [
+          1440,
+          900
+        ],
+        "analysisSize": [
+          256,
+          160
+        ],
+        "primaryCtaRoiId": "modalCta"
+      },
+      "sideB": {
+        "assetId": "tb-10-b",
+        "screenPath": "screens/tb-10-b.png",
+        "screenFormat": "png",
+        "screenSha256": "bbb588403b20a725ddc3b3d16c5db6824e1034e12be98d751a8da5540d8b1dac",
+        "analysisPath": "analysis/tb-10-b.png",
+        "analysisSha256": "dffe5693ce4d2cfd0178564c15bba140a242e8b2ff943f8bf93557285cf69805",
+        "originalSize": [
+          1440,
+          900
+        ],
+        "analysisSize": [
+          256,
+          160
+        ],
+        "primaryCtaRoiId": "modalCta"
+      },
+      "rois": [
+        {
+          "id": "modalCta",
+          "label": "Upgrade Workspace",
+          "role": "primary-cta",
+          "rectA": [
+            590,
+            530,
+            260,
+            76
+          ],
+          "rectB": [
+            590,
+            530,
+            260,
+            76
+          ],
+          "normA": {
+            "x": 0.4097222222222222,
+            "y": 0.5888888888888889,
+            "w": 0.18055555555555555,
+            "h": 0.08444444444444445
+          },
+          "normB": {
+            "x": 0.4097222222222222,
+            "y": 0.5888888888888889,
+            "w": 0.18055555555555555,
+            "h": 0.08444444444444445
+          }
+        },
+        {
+          "id": "modal",
+          "label": "Upgrade Modal Card",
+          "role": "container",
+          "rectA": [
+            452,
+            227,
+            536,
+            442
+          ],
+          "rectB": [
+            452,
+            227,
+            536,
+            442
+          ],
+          "normA": {
+            "x": 0.3138888888888889,
+            "y": 0.25222222222222224,
+            "w": 0.37222222222222223,
+            "h": 0.4911111111111111
+          },
+          "normB": {
+            "x": 0.3138888888888889,
+            "y": 0.25222222222222224,
+            "w": 0.37222222222222223,
+            "h": 0.4911111111111111
+          }
+        }
+      ],
+      "supportMask": {
+        "kind": "exterior-complement",
+        "rects": [
+          [
+            0,
+            0,
+            1440,
+            900
+          ]
+        ],
+        "excludedInnerRects": [
+          [
+            452,
+            227,
+            536,
+            442
+          ]
+        ],
+        "frozenRoiIds": [
+          "modal",
+          "modalCta"
+        ],
+        "description": "Exterior complement [0,0,1440,900] \\ [452,227,536,442]."
+      },
+      "transformSpec": null,
+      "isolationCheck": {
+        "verified": true,
+        "inMaskDiffPixels": 1059088,
+        "outOfMaskDiffPixels": 0,
+        "chromaOnly": false,
+        "neutralGrayChangedPixels": false,
+        "maxLuminanceDrift": 166,
+        "invariantChecks": [
+          "inMaskDiffPixels=1059088",
+          "outOfMaskDiffPixels=0",
+          "frozenRoi:modal=0diff",
+          "frozenRoi:modalCta=0diff"
+        ]
+      },
+      "assertions": [
+        {
+          "id": "tb10_modal_cta_delta_p",
+          "clause": "ModalCTA P >= +0.20",
+          "metric": "delta_P",
+          "roiId": "modalCta",
+          "op": ">=",
+          "threshold": 0.2,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb10_outside_modal_delta_p",
+          "clause": "OutsideModal P <= -0.50 (100 - Modal P)",
+          "metric": "delta_P",
+          "roiId": "outsideModal",
+          "op": "<=",
+          "threshold": -0.5,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb10_modal_rank_b_le_2",
+          "clause": "Modal r_B <= 2",
+          "metric": "rank_B_max",
+          "roiId": "modal",
+          "op": "<=",
+          "threshold": 2,
+          "unit": "rank",
+          "integerExact": true
+        }
+      ]
+    },
+    {
+      "id": "TB-11",
+      "slug": "tb-11",
+      "category": "directional",
+      "isVerificationPreset": false,
+      "presetName": null,
+      "theme": "light",
+      "archetype": "Mobile signup form",
+      "edit": {
+        "kind": "chroma",
+        "variable": "requiredPillChromaScale",
+        "beforeValue": "1.00",
+        "afterValue": "0.00",
+        "description": "Four disjoint Required pill fills scaled from 100% chroma (#e62447) to 0% chroma (#626262) at constant engine luminance; heading [20,82,350,80] and Continue CTA [22,690,346,66] frozen."
+      },
+      "sideA": {
+        "assetId": "tb-11-a",
+        "screenPath": "screens/tb-11-a.png",
+        "screenFormat": "png",
+        "screenSha256": "9159214f0791668472315a5735e8e4cb957c66a1f5b7eb7dc1b5cbd38fd48f3b",
+        "analysisPath": "analysis/tb-11-a.png",
+        "analysisSha256": "235216997ace6350efd670c5af4e1d5fa1810b2190018f6180151abd62496504",
+        "originalSize": [
+          390,
+          844
+        ],
+        "analysisSize": [
+          118,
+          256
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "sideB": {
+        "assetId": "tb-11-b",
+        "screenPath": "screens/tb-11-b.png",
+        "screenFormat": "png",
+        "screenSha256": "65ef7a8f08c5d9657f7626db191fd2665df1014161695227e12fe579ad80ee51",
+        "analysisPath": "analysis/tb-11-b.png",
+        "analysisSha256": "05521b463aeef92a8069c05eb90664dc6fd3bd42af5f35e6c887080bc5b2bb83",
+        "originalSize": [
+          390,
+          844
+        ],
+        "analysisSize": [
+          118,
+          256
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "rois": [
+        {
+          "id": "cta",
+          "label": "Continue",
+          "role": "primary-cta",
+          "rectA": [
+            22,
+            690,
+            346,
+            66
+          ],
+          "rectB": [
+            22,
+            690,
+            346,
+            66
+          ],
+          "normA": {
+            "x": 0.05641025641025641,
+            "y": 0.8175355450236966,
+            "w": 0.8871794871794871,
+            "h": 0.07819905213270142
+          },
+          "normB": {
+            "x": 0.05641025641025641,
+            "y": 0.8175355450236966,
+            "w": 0.8871794871794871,
+            "h": 0.07819905213270142
+          }
+        },
+        {
+          "id": "heading",
+          "label": "Create Workspace Heading",
+          "role": "anchor",
+          "rectA": [
+            20,
+            82,
+            350,
+            80
+          ],
+          "rectB": [
+            20,
+            82,
+            350,
+            80
+          ],
+          "normA": {
+            "x": 0.05128205128205128,
+            "y": 0.0971563981042654,
+            "w": 0.8974358974358975,
+            "h": 0.0947867298578199
+          },
+          "normB": {
+            "x": 0.05128205128205128,
+            "y": 0.0971563981042654,
+            "w": 0.8974358974358975,
+            "h": 0.0947867298578199
+          }
+        },
+        {
+          "id": "pill1",
+          "label": "Required Pill 1",
+          "role": "pill",
+          "rectA": [
+            274,
+            192,
+            94,
+            26
+          ],
+          "rectB": [
+            274,
+            192,
+            94,
+            26
+          ],
+          "normA": {
+            "x": 0.7025641025641025,
+            "y": 0.22748815165876776,
+            "w": 0.24102564102564103,
+            "h": 0.030805687203791468
+          },
+          "normB": {
+            "x": 0.7025641025641025,
+            "y": 0.22748815165876776,
+            "w": 0.24102564102564103,
+            "h": 0.030805687203791468
+          }
+        },
+        {
+          "id": "pill2",
+          "label": "Required Pill 2",
+          "role": "pill",
+          "rectA": [
+            274,
+            312,
+            94,
+            26
+          ],
+          "rectB": [
+            274,
+            312,
+            94,
+            26
+          ],
+          "normA": {
+            "x": 0.7025641025641025,
+            "y": 0.3696682464454976,
+            "w": 0.24102564102564103,
+            "h": 0.030805687203791468
+          },
+          "normB": {
+            "x": 0.7025641025641025,
+            "y": 0.3696682464454976,
+            "w": 0.24102564102564103,
+            "h": 0.030805687203791468
+          }
+        },
+        {
+          "id": "pill3",
+          "label": "Required Pill 3",
+          "role": "pill",
+          "rectA": [
+            274,
+            432,
+            94,
+            26
+          ],
+          "rectB": [
+            274,
+            432,
+            94,
+            26
+          ],
+          "normA": {
+            "x": 0.7025641025641025,
+            "y": 0.5118483412322274,
+            "w": 0.24102564102564103,
+            "h": 0.030805687203791468
+          },
+          "normB": {
+            "x": 0.7025641025641025,
+            "y": 0.5118483412322274,
+            "w": 0.24102564102564103,
+            "h": 0.030805687203791468
+          }
+        },
+        {
+          "id": "pill4",
+          "label": "Required Pill 4",
+          "role": "pill",
+          "rectA": [
+            274,
+            552,
+            94,
+            26
+          ],
+          "rectB": [
+            274,
+            552,
+            94,
+            26
+          ],
+          "normA": {
+            "x": 0.7025641025641025,
+            "y": 0.6540284360189573,
+            "w": 0.24102564102564103,
+            "h": 0.030805687203791468
+          },
+          "normB": {
+            "x": 0.7025641025641025,
+            "y": 0.6540284360189573,
+            "w": 0.24102564102564103,
+            "h": 0.030805687203791468
+          }
+        }
+      ],
+      "supportMask": {
+        "kind": "multi-rect-union",
+        "rects": [
+          [
+            274,
+            192,
+            94,
+            26
+          ],
+          [
+            274,
+            312,
+            94,
+            26
+          ],
+          [
+            274,
+            432,
+            94,
+            26
+          ],
+          [
+            274,
+            552,
+            94,
+            26
+          ]
+        ],
+        "excludedInnerRects": [],
+        "frozenRoiIds": [
+          "cta",
+          "heading"
+        ],
+        "description": "Four disjoint Required pill boxes [274, 192+i*120, 94, 26]."
+      },
+      "transformSpec": null,
+      "isolationCheck": {
+        "verified": true,
+        "inMaskDiffPixels": 9508,
+        "outOfMaskDiffPixels": 0,
+        "chromaOnly": true,
+        "neutralGrayChangedPixels": false,
+        "maxLuminanceDrift": 0.8740000000000236,
+        "invariantChecks": [
+          "inMaskDiffPixels=9508",
+          "outOfMaskDiffPixels=0",
+          "chromaOnlyMaxLumDrift=0.8740<=1.0",
+          "frozenRoi:cta=0diff",
+          "frozenRoi:heading=0diff",
+          "disjointMapBounds:4pills_on_118x256"
+        ]
+      },
+      "assertions": [
+        {
+          "id": "tb11_pills_sum_delta_p",
+          "clause": "Sum(pill P) <= -0.20 (disjoint map bounds)",
+          "metric": "delta_disjoint_pill_sum_P",
+          "roiId": null,
+          "roiIds": [
+            "pill1",
+            "pill2",
+            "pill3",
+            "pill4"
+          ],
+          "op": "<=",
+          "threshold": -0.2,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb11_cta_delta_p",
+          "clause": "CTA P >= +0.10",
+          "metric": "delta_P",
+          "roiId": "cta",
+          "op": ">=",
+          "threshold": 0.1,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb11_heading_abs_delta_p",
+          "clause": "Heading |Delta P| <= 2.0",
+          "metric": "abs_delta_P",
+          "roiId": "heading",
+          "op": "<=",
+          "threshold": 2,
+          "unit": "pp",
+          "integerExact": false
+        }
+      ]
+    },
+    {
+      "id": "TB-12",
+      "slug": "tb-12",
+      "category": "stability",
+      "isVerificationPreset": false,
+      "presetName": null,
+      "theme": "dark",
+      "archetype": "Technical docs",
+      "edit": {
+        "kind": "scale",
+        "variable": "renderScaleFactor",
+        "beforeValue": "1x (1440x900)",
+        "afterValue": "2x (2880x1800)",
+        "description": "Scale invariance control: identical logical vector command stream rendered at 1x (1440x900) vs 2x (2880x1800) with 2x pixel ROI ([890,82,300,82] -> [1780,164,600,164])."
+      },
+      "sideA": {
+        "assetId": "tb-12-a",
+        "screenPath": "screens/tb-12-a.png",
+        "screenFormat": "png",
+        "screenSha256": "7c42c55e93b9d9e41ec4c812e1ee574a72e35e827965185c37944d4273fb517b",
+        "analysisPath": "analysis/tb-12-a.png",
+        "analysisSha256": "329d84aadb432ebb0538d49f89ad61f32c969215aeb1794542fb93fdaa669d24",
+        "originalSize": [
+          1440,
+          900
+        ],
+        "analysisSize": [
+          256,
+          160
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "sideB": {
+        "assetId": "tb-12-b",
+        "screenPath": "screens/tb-12-b.png",
+        "screenFormat": "png",
+        "screenSha256": "930ee111ef889da4af72db636ce41b0bf68036dd5d1bb8c316703fddc1eec159",
+        "analysisPath": "analysis/tb-12-b.png",
+        "analysisSha256": "76e133e08283bee56fd1b170c2f236c0b2d7fa7dc969fd165d63cc59859a0154",
+        "originalSize": [
+          2880,
+          1800
+        ],
+        "analysisSize": [
+          256,
+          160
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "rois": [
+        {
+          "id": "cta",
+          "label": "Open in Playground",
+          "role": "primary-cta",
+          "rectA": [
+            890,
+            82,
+            300,
+            82
+          ],
+          "rectB": [
+            1780,
+            164,
+            600,
+            164
+          ],
+          "normA": {
+            "x": 0.6180555555555556,
+            "y": 0.09111111111111111,
+            "w": 0.20833333333333334,
+            "h": 0.09111111111111111
+          },
+          "normB": {
+            "x": 0.6180555555555556,
+            "y": 0.09111111111111111,
+            "w": 0.20833333333333334,
+            "h": 0.09111111111111111
+          }
+        }
+      ],
+      "supportMask": {
+        "kind": "transform-scale-2x",
+        "rects": [
+          [
+            0,
+            0,
+            1440,
+            900
+          ]
+        ],
+        "excludedInnerRects": [],
+        "frozenRoiIds": [],
+        "description": "Uniform 2x retina scale transform from identical draw-command stream."
+      },
+      "transformSpec": {
+        "kind": "scale-2x",
+        "scaleFactor": 2,
+        "drawStreamSha256": "36806dc2ea02c3f0f0fefd07c6aaf965cf02bc305add8c2e12b0e9611ffd9500"
+      },
+      "isolationCheck": {
+        "verified": true,
+        "inMaskDiffPixels": 0,
+        "outOfMaskDiffPixels": 0,
+        "chromaOnly": false,
+        "neutralGrayChangedPixels": false,
+        "maxLuminanceDrift": 0,
+        "invariantChecks": [
+          "drawStreamSha256Parity=36806dc2ea02c3f0",
+          "exact2xDimensions=1440x900->2880x1800",
+          "normalizedRoiExactParity"
+        ]
+      },
+      "assertions": [
+        {
+          "id": "tb12_cta_abs_delta_s",
+          "clause": "CTA |Delta S| <= 1.5",
+          "metric": "abs_delta_S",
+          "roiId": "cta",
+          "op": "<=",
+          "threshold": 1.5,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb12_cta_abs_delta_p",
+          "clause": "CTA |Delta P| <= 0.75",
+          "metric": "abs_delta_P",
+          "roiId": "cta",
+          "op": "<=",
+          "threshold": 0.75,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb12_equal_fixation_count",
+          "clause": "fixationCount(A) === fixationCount(B)",
+          "metric": "equal_fixation_count",
+          "roiId": null,
+          "op": "===",
+          "threshold": 0,
+          "unit": "count",
+          "integerExact": true
+        },
+        {
+          "id": "tb12_max_fixation_drift_diag",
+          "clause": "each fixation drift <= 0.04 diagonal",
+          "metric": "max_fixation_drift_diag",
+          "roiId": null,
+          "op": "<=",
+          "threshold": 0.04,
+          "unit": "diag_fraction",
+          "integerExact": false
+        }
+      ]
+    },
+    {
+      "id": "TB-13",
+      "slug": "tb-13",
+      "category": "stability",
+      "isVerificationPreset": false,
+      "presetName": null,
+      "theme": "dark",
+      "archetype": "Media poster grid",
+      "edit": {
+        "kind": "compression",
+        "variable": "imageEncoding",
+        "beforeValue": "PNG (lossless)",
+        "afterValue": "JPEG (quality=80)",
+        "description": "Compression invariance control: identical 1440x900 RGB master encoded as lossless PNG (A) vs JPEG quality 80 (B), decoded via identical loader prior to 256-box working PNG conversion."
+      },
+      "sideA": {
+        "assetId": "tb-13-a",
+        "screenPath": "screens/tb-13-a.png",
+        "screenFormat": "png",
+        "screenSha256": "e28e90abb987aef9c1ef84fd3a7a1b2e7633878d879aaf69c0731df3be633824",
+        "analysisPath": "analysis/tb-13-a.png",
+        "analysisSha256": "e7c808adaf3bf5c1992eaf4a2e58e03c68de1667c95a0dafd54a547f03662a5a",
+        "originalSize": [
+          1440,
+          900
+        ],
+        "analysisSize": [
+          256,
+          160
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "sideB": {
+        "assetId": "tb-13-b",
+        "screenPath": "screens/tb-13-b.jpg",
+        "screenFormat": "jpeg",
+        "jpegQuality": 80,
+        "screenSha256": "0ead199db07c0cb875334cb8d96ee8ae466363aaa4859f72a65b690dd6536ba1",
+        "analysisPath": "analysis/tb-13-b.png",
+        "analysisSha256": "b1dac2e0d3631d7b4364fceaaec26567fe0b95cdb81a7e8b981904bfef6f3e43",
+        "originalSize": [
+          1440,
+          900
+        ],
+        "analysisSize": [
+          256,
+          160
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "rois": [
+        {
+          "id": "cta",
+          "label": "Play Episode",
+          "role": "primary-cta",
+          "rectA": [
+            106,
+            211,
+            264,
+            80
+          ],
+          "rectB": [
+            106,
+            211,
+            264,
+            80
+          ],
+          "normA": {
+            "x": 0.07361111111111111,
+            "y": 0.23444444444444446,
+            "w": 0.18333333333333332,
+            "h": 0.08888888888888889
+          },
+          "normB": {
+            "x": 0.07361111111111111,
+            "y": 0.23444444444444446,
+            "w": 0.18333333333333332,
+            "h": 0.08888888888888889
+          }
+        }
+      ],
+      "supportMask": {
+        "kind": "transform-jpeg-80",
+        "rects": [
+          [
+            0,
+            0,
+            1440,
+            900
+          ]
+        ],
+        "excludedInnerRects": [],
+        "frozenRoiIds": [],
+        "description": "Whole-frame PNG lossless vs JPEG quality=80 re-encode from single master."
+      },
+      "transformSpec": {
+        "kind": "jpeg-reencode",
+        "quality": 80,
+        "diagnosticPsnrDb": 38.045,
+        "decodedDiffPixels": 760783
+      },
+      "isolationCheck": {
+        "verified": true,
+        "inMaskDiffPixels": 760783,
+        "outOfMaskDiffPixels": 0,
+        "chromaOnly": false,
+        "neutralGrayChangedPixels": false,
+        "maxLuminanceDrift": 0,
+        "invariantChecks": [
+          "masterToPngLosslessDiff=0",
+          "jpeg80DecodedDiffPixels=760783>0",
+          "diagnosticPsnrDb=38.05"
+        ]
+      },
+      "assertions": [
+        {
+          "id": "tb13_cta_abs_delta_s",
+          "clause": "CTA |Delta S| <= 1.0",
+          "metric": "abs_delta_S",
+          "roiId": "cta",
+          "op": "<=",
+          "threshold": 1,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb13_cta_abs_delta_p",
+          "clause": "CTA |Delta P| <= 0.75",
+          "metric": "abs_delta_P",
+          "roiId": "cta",
+          "op": "<=",
+          "threshold": 0.75,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb13_heatmap_cosine",
+          "clause": "cosine(map_A, map_B) >= 0.98",
+          "metric": "heatmap_cosine",
+          "roiId": null,
+          "op": ">=",
+          "threshold": 0.98,
+          "unit": "cosine",
+          "integerExact": false
+        },
+        {
+          "id": "tb13_cta_abs_delta_rank",
+          "clause": "|r_B(CTA) - r_A(CTA)| <= 1",
+          "metric": "abs_delta_rank",
+          "roiId": "cta",
+          "op": "<=",
+          "threshold": 1,
+          "unit": "rank",
+          "integerExact": true
+        }
+      ]
+    },
+    {
+      "id": "TB-14",
+      "slug": "tb-14",
+      "category": "stability",
+      "isVerificationPreset": false,
+      "presetName": null,
+      "theme": "light",
+      "archetype": "Mobile map discovery",
+      "edit": {
+        "kind": "crop",
+        "variable": "cropOriginY",
+        "beforeValue": "0 (390x844 from 390x856)",
+        "afterValue": "12 (390x844 from 390x856)",
+        "description": "Framing invariance control: 12px vertical crop shift from one 390x856 master without repaint or resize; Search This Area CTA translated -12px ([58,709,274,70] -> [58,697,274,70])."
+      },
+      "sideA": {
+        "assetId": "tb-14-a",
+        "screenPath": "screens/tb-14-a.png",
+        "screenFormat": "png",
+        "screenSha256": "b5b647f77f1153f97d0c98d32f10dca2b6faaa7a4a7df2206942fd4f64443cd1",
+        "analysisPath": "analysis/tb-14-a.png",
+        "analysisSha256": "0e8456fd28fba647bbe34902bc7ac7abe8d7839e7a55c06662eef302dff19047",
+        "originalSize": [
+          390,
+          844
+        ],
+        "analysisSize": [
+          118,
+          256
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "sideB": {
+        "assetId": "tb-14-b",
+        "screenPath": "screens/tb-14-b.png",
+        "screenFormat": "png",
+        "screenSha256": "b689c562c426b91dab52fb407ae708039f140e2b3776b2591fb70adf4d17f117",
+        "analysisPath": "analysis/tb-14-b.png",
+        "analysisSha256": "7d27641a80eb67287e88db5613f91abb5e5988d671ebfcbff89f7a54891a0767",
+        "originalSize": [
+          390,
+          844
+        ],
+        "analysisSize": [
+          118,
+          256
+        ],
+        "primaryCtaRoiId": "cta"
+      },
+      "rois": [
+        {
+          "id": "cta",
+          "label": "Search This Area",
+          "role": "primary-cta",
+          "rectA": [
+            58,
+            709,
+            274,
+            70
+          ],
+          "rectB": [
+            58,
+            697,
+            274,
+            70
+          ],
+          "normA": {
+            "x": 0.14871794871794872,
+            "y": 0.840047393364929,
+            "w": 0.7025641025641025,
+            "h": 0.08293838862559241
+          },
+          "normB": {
+            "x": 0.14871794871794872,
+            "y": 0.8258293838862559,
+            "w": 0.7025641025641025,
+            "h": 0.08293838862559241
+          }
+        }
+      ],
+      "supportMask": {
+        "kind": "transform-crop-12px",
+        "rects": [
+          [
+            0,
+            0,
+            390,
+            844
+          ]
+        ],
+        "excludedInnerRects": [],
+        "frozenRoiIds": [],
+        "description": "Shared 390x832 overlap A[0..390, 12..844) === B[0..390, 0..832) from single 390x856 master."
+      },
+      "transformSpec": {
+        "kind": "vertical-crop",
+        "masterSize": [
+          390,
+          856
+        ],
+        "cropOriginA": [
+          0,
+          0
+        ],
+        "cropOriginB": [
+          0,
+          12
+        ],
+        "shiftOriginalPx": [
+          0,
+          12
+        ],
+        "overlapSize": [
+          390,
+          832
+        ]
+      },
+      "isolationCheck": {
+        "verified": true,
+        "inMaskDiffPixels": 0,
+        "outOfMaskDiffPixels": 0,
+        "chromaOnly": false,
+        "neutralGrayChangedPixels": false,
+        "maxLuminanceDrift": 0,
+        "invariantChecks": [
+          "sharedOverlap390x832ByteDiff=0"
+        ]
+      },
+      "assertions": [
+        {
+          "id": "tb14_cta_abs_delta_s",
+          "clause": "CTA |Delta S| <= 2.0",
+          "metric": "abs_delta_S",
+          "roiId": "cta",
+          "op": "<=",
+          "threshold": 2,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb14_cta_abs_delta_p",
+          "clause": "CTA |Delta P| <= 1.0",
+          "metric": "abs_delta_P",
+          "roiId": "cta",
+          "op": "<=",
+          "threshold": 1,
+          "unit": "pp",
+          "integerExact": false
+        },
+        {
+          "id": "tb14_cta_abs_delta_rank",
+          "clause": "|r_B(CTA) - r_A(CTA)| <= 1",
+          "metric": "abs_delta_rank",
+          "roiId": "cta",
+          "op": "<=",
+          "threshold": 1,
+          "unit": "rank",
+          "integerExact": true
+        },
+        {
+          "id": "tb14_aligned_overlap_cosine",
+          "clause": "aligned shared overlap cosine >= 0.95",
+          "metric": "aligned_overlap_cosine",
+          "roiId": null,
+          "op": ">=",
+          "threshold": 0.95,
+          "unit": "cosine",
+          "integerExact": false
+        }
+      ]
+    }
+  ]
+}
