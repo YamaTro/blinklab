@@ -6,7 +6,16 @@
  * Worker, React UI, and Node parity checks.
  */
 
-import type { Fixation, NormRect, Peak, SaliencyResult, ThiefInfo } from './saliency'
+import {
+  computeThiefGridShares,
+  type FactorVector,
+  type Fixation,
+  type NormRect,
+  type SaliencyResult,
+  type ThiefInfo,
+} from './saliency.ts'
+
+export { computeThiefGridShares, extractSaliencyPeaks } from './saliency.ts'
 
 export type ComparisonMode = 'patches' | 'pair' | 'models'
 export type ComparisonViewMode = 'side-by-side' | 'curtain' | 'difference'
@@ -108,89 +117,6 @@ function expectedMapDimensions(width: number, height: number, box = DEFAULT_ANAL
   ]
 }
 
-/**
- * Exact mirror of saliency.ts peak extraction on the final sharp heatmap so
- * 4x4 thief-grid cell shares stay bit-identical without mutating engine defaults.
- */
-export function extractSaliencyPeaks(heatmap: Float32Array, w: number, h: number): Peak[] {
-  const n = w * h
-  if (w <= 0 || h <= 0 || heatmap.length !== n) return []
-  const sep = Math.max(3, Math.round(w * 0.035))
-  const masked = new Float32Array(n)
-  masked.set(heatmap)
-  const out: Peak[] = []
-  const maxPeaks = 24
-  const cand: number[] = []
-  for (let i = 0; i < n; i++) {
-    if (heatmap[i] > 0.12) cand.push(i)
-  }
-  cand.sort((a, b) => heatmap[b] - heatmap[a])
-  for (let k = 0; k < maxPeaks; k++) {
-    let best = -1
-    let bestVal = 0
-    for (let ci = 0; ci < cand.length; ci++) {
-      const i = cand[ci]
-      if (masked[i] > bestVal) {
-        bestVal = masked[i]
-        best = i
-      }
-    }
-    if (best < 0 || bestVal <= 0.05) break
-    const bx = best % w
-    const by = Math.floor(best / w)
-    let sw = 0
-    let sx = 0
-    let sy = 0
-    const r = sep
-    const r2 = r * r
-    for (let y = Math.max(0, by - r); y <= Math.min(h - 1, by + r); y++) {
-      for (let x = Math.max(0, bx - r); x <= Math.min(w - 1, bx + r); x++) {
-        const dx = x - bx
-        const dy = y - by
-        if (dx * dx + dy * dy > r2) continue
-        const v = heatmap[y * w + x]
-        if (v <= 0) continue
-        sw += v
-        sx += v * x
-        sy += v * y
-      }
-    }
-    const fx = sw > 0 ? sx / sw : bx
-    const fy = sw > 0 ? sy / sw : by
-    out.push({ x: fx / Math.max(1, w - 1), y: fy / Math.max(1, h - 1), value: bestVal })
-    const mr = Math.ceil(r)
-    const mr2 = mr * mr
-    for (let y = Math.max(0, by - mr); y <= Math.min(h - 1, by + mr); y++) {
-      for (let x = Math.max(0, bx - mr); x <= Math.min(w - 1, bx + mr); x++) {
-        const dx = x - bx
-        const dy = y - by
-        if (dx * dx + dy * dy <= mr2) masked[y * w + x] = 0
-      }
-    }
-  }
-  return out
-}
-
-/**
- * Compute all 16 4x4 grid-cell peak-mass shares (in percent, 0..100) using
- * every extracted peak regardless of CTA overlap or the 2% winner cutoff.
- */
-export function computeThiefGridShares(heatmap: Float32Array, w: number, h: number): number[] {
-  const peaks = extractSaliencyPeaks(heatmap, w, h)
-  let peakMass = 0
-  for (const p of peaks) peakMass += p.value
-  if (peakMass <= 0 || peaks.length === 0) {
-    return new Array<number>(GRID_COLS * GRID_ROWS).fill(0)
-  }
-  const cellMass = new Float64Array(GRID_COLS * GRID_ROWS)
-  for (const p of peaks) {
-    const cx = Math.min(GRID_COLS - 1, Math.max(0, Math.floor(p.x * GRID_COLS)))
-    const cy = Math.min(GRID_ROWS - 1, Math.max(0, Math.floor(p.y * GRID_ROWS)))
-    cellMass[cy * GRID_COLS + cx] += p.value
-  }
-  return Array.from(cellMass, (mass) => (mass / peakMass) * 100)
-}
-
 export function thiefCellPosition(col: number, row: number): string {
   const vPos = row < GRID_ROWS / 3 ? 'top' : row < (2 * GRID_ROWS) / 3 ? 'middle' : 'bottom'
   const hPos = col < GRID_COLS / 3 ? 'left' : col < (2 * GRID_COLS) / 3 ? 'centre' : 'right'
@@ -215,6 +141,18 @@ export function thiefRectToCell(rect: NormRect): { col: number; row: number; cel
   const col = Math.min(GRID_COLS - 1, Math.max(0, Math.round(rect.x * GRID_COLS)))
   const row = Math.min(GRID_ROWS - 1, Math.max(0, Math.round(rect.y * GRID_ROWS)))
   return { col, row, cellIndex: row * GRID_COLS + col }
+}
+
+export function comparisonFactors(result: SaliencyResult, cellIndex?: number): {
+  cta: FactorVector | null
+  fixedThiefCell: FactorVector | null
+} {
+  const diagnostics = result.diagnostics
+  const cell = cellIndex === undefined ? undefined : diagnostics?.grid[cellIndex]
+  return {
+    cta: diagnostics?.cta?.factors ?? null,
+    fixedThiefCell: cell?.pixelCount ? cell.factors : null,
+  }
 }
 
 export function isPointInRect(x: number, y: number, rect: NormRect | null): boolean {
@@ -336,11 +274,11 @@ export function buildComparisonMetrics(input: BuildComparisonInput): ComparisonM
   const beforeGrid =
     input.beforeThiefGrid && input.beforeThiefGrid.length === GRID_COLS * GRID_ROWS
       ? input.beforeThiefGrid
-      : computeThiefGridShares(before.heatmap, before.mapWidth, before.mapHeight)
+      : before.diagnostics?.gridShares ?? computeThiefGridShares(before.heatmap, before.mapWidth, before.mapHeight)
   const afterGrid =
     input.afterThiefGrid && input.afterThiefGrid.length === GRID_COLS * GRID_ROWS
       ? input.afterThiefGrid
-      : computeThiefGridShares(after.heatmap, after.mapWidth, after.mapHeight)
+      : after.diagnostics?.gridShares ?? computeThiefGridShares(after.heatmap, after.mapWidth, after.mapHeight)
 
   const beforeShare = beforeCta ? before.ctaShare : null
   const afterShare = afterCta ? after.ctaShare : null

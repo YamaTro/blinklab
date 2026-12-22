@@ -22,10 +22,13 @@ import {
   computeSaliency,
   downscaleToWidth,
   type EngineImage,
+  type FactorVector,
   type Fixation,
   type NormRect,
   type SaliencyParams,
 } from '../src/engine/saliency.ts'
+import { computeFixationRank as engineFixationRank } from '../src/engine/comparison.ts'
+import { checkOperator, roiAssertionActual } from '../src/engine/roiAssertions.ts'
 import { V1_SNAPSHOT_PARAMS, V2_SNAPSHOT_PARAMS } from './benchmark.ts'
 import type {
   ManifestAssertion,
@@ -39,13 +42,7 @@ export const TRACK_B_RESULTS_SCHEMA_VERSION = 1
 const DEFAULT_MANIFEST_URL = new URL('../../test-data/track-b/manifest.json', import.meta.url)
 const DEFAULT_OUT_URL = new URL('../benchmark/track-b-v1-v2.json', import.meta.url)
 
-export interface FactorBreakdownVector {
-  contrast: number
-  color: number
-  edge: number
-  text: number
-  center: number
-}
+export type FactorBreakdownVector = FactorVector
 
 export interface RoiMeasurement {
   roiId: string
@@ -455,75 +452,7 @@ export function computeFixationRank(
   fixations: readonly Fixation[],
   norm: NormRect,
 ): 1 | 2 | 3 | 4 {
-  const maxRank = Math.min(3, fixations.length)
-  for (let k = 0; k < maxRank; k++) {
-    const f = fixations[k]
-    if (f.x >= norm.x && f.x < norm.x + norm.w && f.y >= norm.y && f.y < norm.y + norm.h) {
-      return (k + 1) as 1 | 2 | 3
-    }
-  }
-  return 4
-}
-
-function computeRegionFactors(
-  ch: PreSmoothingChannels,
-  raw: Float32Array,
-  weights: SaliencyParams,
-  x0: number,
-  x1: number,
-  y0: number,
-  y1: number,
-  tolerance: number,
-  label: string,
-): {
-  factors: FactorBreakdownVector
-  rawMean: number
-  sumAbsError: number
-  pixelCount: number
-} {
-  const pixelCount = Math.max(0, x1 - x0) * Math.max(0, y1 - y0)
-  if (pixelCount <= 0) {
-    throw new Error(`${label}: empty map region [${x0},${y0},${x1},${y1}]`)
-  }
-  let sContrast = 0
-  let sColor = 0
-  let sEdge = 0
-  let sText = 0
-  let sCenter = 0
-  let sRaw = 0
-
-  for (let y = y0; y < y1; y++) {
-    const row = y * ch.w
-    for (let x = x0; x < x1; x++) {
-      const i = row + x
-      sContrast += weights.contrast * ch.contrast[i]
-      sColor += weights.color * ch.color[i]
-      sEdge += weights.edge * ch.edge[i]
-      sText += weights.text * ch.text[i]
-      sCenter += weights.center * ch.center[i]
-      sRaw += raw[i]
-    }
-  }
-
-  const factors: FactorBreakdownVector = {
-    contrast: sContrast / pixelCount,
-    color: sColor / pixelCount,
-    edge: sEdge / pixelCount,
-    text: sText / pixelCount,
-    center: sCenter / pixelCount,
-  }
-  const rawMean = sRaw / pixelCount
-  const factorSum =
-    factors.contrast + factors.color + factors.edge + factors.text + factors.center
-  const sumAbsError = Math.abs(factorSum - rawMean)
-
-  if (!Number.isFinite(sumAbsError) || sumAbsError > tolerance) {
-    throw new Error(
-      `${label}: 5-factor sum (${factorSum}) diverged from pre-smoothing raw mean (${rawMean}) by ${sumAbsError}`,
-    )
-  }
-
-  return { factors, rawMean, sumAbsError, pixelCount }
+  return engineFixationRank(fixations, norm) ?? 4
 }
 
 function evaluateSide(
@@ -545,7 +474,10 @@ function evaluateSide(
   const fullRes = computeSaliency(img, {
     cta: { x: 0, y: 0, w: 1, h: 1 },
     params: weights,
+    diagnostics: true,
+    namedRois: Object.fromEntries(rois.map((roi) => [roi.id, sideKey === 'A' ? roi.normA : roi.normB])),
   })
+  const diagnostics = fullRes.diagnostics!
   const mw = fullRes.mapWidth
   const mh = fullRes.mapHeight
   const heatmap = fullRes.heatmap
@@ -570,87 +502,41 @@ function evaluateSide(
   let checkedFactorRegions = 0
   let maxFactorSumError = 0
 
-  // Verify 4x4 thief-grid cell 5-factor sums
-  let gridMaxFactorSumAbsError = 0
-  for (let cy = 0; cy < 4; cy++) {
-    for (let cx = 0; cx < 4; cx++) {
-      const gx0 = Math.floor((cx * mw) / 4)
-      const gx1 = Math.floor(((cx + 1) * mw) / 4)
-      const gy0 = Math.floor((cy * mh) / 4)
-      const gy1 = Math.floor(((cy + 1) * mh) / 4)
-      const gCheck = computeRegionFactors(
-        ch,
-        raw,
-        weights,
-        gx0,
-        gx1,
-        gy0,
-        gy1,
-        tolerance,
-        `${assetId}:grid(${cx},${cy})`,
-      )
-      checkedFactorRegions++
-      if (gCheck.sumAbsError > gridMaxFactorSumAbsError) {
-        gridMaxFactorSumAbsError = gCheck.sumAbsError
-      }
-      if (gCheck.sumAbsError > maxFactorSumError) {
-        maxFactorSumError = gCheck.sumAbsError
-      }
+  const verifyFactors = (sumAbsError: number, pixelCount: number, label: string) => {
+    if (pixelCount <= 0 || !Number.isFinite(sumAbsError) || sumAbsError > tolerance) {
+      throw new Error(`${assetId}:${label}: invalid factor measurement (sum error ${sumAbsError})`)
     }
+    checkedFactorRegions++
+    maxFactorSumError = Math.max(maxFactorSumError, sumAbsError)
   }
 
+  for (const [index, cell] of diagnostics.grid.entries()) {
+    verifyFactors(cell.sumAbsError, cell.pixelCount, `grid(${index})`)
+  }
+  const gridMaxFactorSumAbsError = maxFactorSumError
   const roiMap: Record<string, RoiMeasurement> = {}
 
   for (const roi of rois) {
     const norm = sideKey === 'A' ? roi.normA : roi.normB
-    const roiRes = computeSaliency(img, { cta: norm, params: weights })
-
-    const x0 = Math.max(0, Math.floor(norm.x * mw))
-    const x1 = Math.min(mw, Math.ceil((norm.x + norm.w) * mw))
-    const y0 = Math.max(0, Math.floor(norm.y * mh))
-    const y1 = Math.min(mh, Math.ceil((norm.y + norm.h) * mh))
-
-    let insidePixelMass = 0
-    for (let y = y0; y < y1; y++) {
-      for (let x = x0; x < x1; x++) insidePixelMass += heatmap[y * mw + x]
-    }
-    const localP = (insidePixelMass / totalPixelMass) * 100
-    if (Math.abs(localP - roiRes.ctaPixelShare) > 1e-11) {
-      throw new Error(`${assetId}:${roi.id}: ctaPixelShare parity mismatch`)
-    }
-
-    const fCheck = computeRegionFactors(
-      ch,
-      raw,
-      weights,
-      x0,
-      x1,
-      y0,
-      y1,
-      tolerance,
-      `${assetId}:roi(${roi.id})`,
-    )
-    checkedFactorRegions++
-    if (fCheck.sumAbsError > maxFactorSumError) {
-      maxFactorSumError = fCheck.sumAbsError
-    }
-
-    const rank = computeFixationRank(fullRes.fixations, norm)
-
+    const stats = diagnostics.rois[roi.id]
+    if (!stats?.factors) throw new Error(`${assetId}:${roi.id}: empty map region`)
+    const [x0, y0, x1, y1] = stats.bounds
+    const { factors, pixelCount, rawMean, sumAbsError } = stats.factors
+    verifyFactors(sumAbsError, pixelCount, roi.id)
     roiMap[roi.id] = {
       roiId: roi.id,
       label: roi.label,
       mapBounds: [x0, y0, x1 - x0, y1 - y0],
-      mapPixelCount: fCheck.pixelCount,
-      P: roiRes.ctaPixelShare,
-      S: roiRes.ctaShare,
-      r: rank,
-      F_L: fCheck.factors.contrast,
-      factors: fCheck.factors,
-      preSmoothingRawMean: fCheck.rawMean,
-      factorSumAbsError: fCheck.sumAbsError,
-      absolutePixelMass: insidePixelMass,
-      absolutePeakMass: roiRes.ctaMass,
+      mapPixelCount: pixelCount,
+      P: stats.pixelShare,
+      S: stats.peakShare,
+      r: computeFixationRank(fullRes.fixations, norm),
+      F_L: factors.contrast,
+      factors,
+      preSmoothingRawMean: rawMean,
+      factorSumAbsError: sumAbsError,
+      absolutePixelMass: stats.pixelMass,
+      absolutePeakMass: stats.peakMass,
     }
   }
 
@@ -855,25 +741,6 @@ export function computeAlignedOverlapCosine(
   return { cosine, matchedSamples }
 }
 
-function checkOperator(
-  actual: number,
-  op: ManifestAssertion['op'],
-  threshold: number,
-  integerExact: boolean,
-  epsilon: number,
-): boolean {
-  if (!Number.isFinite(actual) || !Number.isFinite(threshold)) return false
-  if (integerExact) {
-    if (!Number.isInteger(actual) || !Number.isInteger(threshold)) return false
-    if (op === '<=') return actual <= threshold
-    if (op === '>=') return actual >= threshold
-    return actual === threshold
-  }
-  if (op === '<=') return actual <= threshold + epsilon
-  if (op === '>=') return actual >= threshold - epsilon
-  return Math.abs(actual - threshold) <= epsilon
-}
-
 function verifyDisjointPillBoundsOnSide(
   pairId: string,
   side: SideEvaluation,
@@ -1003,52 +870,19 @@ function evaluatePairForModel(
     let pass: boolean
 
     switch (spec.metric) {
-      case 'delta_P': {
-        const { a, b } = getRoiPair(spec.roiId)
-        actual = b.P - a.P
-        pass = checkOperator(actual, spec.op, spec.threshold, spec.integerExact, floatTolerance)
-        break
-      }
-      case 'abs_delta_P': {
-        const { a, b } = getRoiPair(spec.roiId)
-        actual = Math.abs(b.P - a.P)
-        pass = checkOperator(actual, spec.op, spec.threshold, spec.integerExact, floatTolerance)
-        break
-      }
-      case 'delta_S': {
-        const { a, b } = getRoiPair(spec.roiId)
-        actual = b.S - a.S
-        pass = checkOperator(actual, spec.op, spec.threshold, spec.integerExact, floatTolerance)
-        break
-      }
-      case 'abs_delta_S': {
-        const { a, b } = getRoiPair(spec.roiId)
-        actual = Math.abs(b.S - a.S)
-        pass = checkOperator(actual, spec.op, spec.threshold, spec.integerExact, floatTolerance)
-        break
-      }
-      case 'delta_F_L': {
-        const { a, b } = getRoiPair(spec.roiId)
-        actual = b.F_L - a.F_L
-        pass = checkOperator(actual, spec.op, spec.threshold, spec.integerExact, floatTolerance)
-        break
-      }
-      case 'rank_no_worsen': {
-        const { a, b } = getRoiPair(spec.roiId)
-        actual = b.r - a.r
-        pass = checkOperator(actual, spec.op, spec.threshold, true, 0)
-        break
-      }
-      case 'rank_B_max': {
-        const { b } = getRoiPair(spec.roiId)
-        actual = b.r
-        pass = checkOperator(actual, spec.op, spec.threshold, true, 0)
-        break
-      }
+      case 'delta_P':
+      case 'abs_delta_P':
+      case 'delta_S':
+      case 'abs_delta_S':
+      case 'delta_F_L':
+      case 'rank_no_worsen':
+      case 'rank_B_max':
       case 'abs_delta_rank': {
         const { a, b } = getRoiPair(spec.roiId)
-        actual = Math.abs(b.r - a.r)
-        pass = checkOperator(actual, spec.op, spec.threshold, true, 0)
+        actual = roiAssertionActual(spec.metric, a, b)
+        const rankMetric = spec.metric === 'rank_no_worsen' ||
+          spec.metric === 'rank_B_max' || spec.metric === 'abs_delta_rank'
+        pass = checkOperator(actual, spec.op, spec.threshold, rankMetric || spec.integerExact, floatTolerance)
         break
       }
       case 'pro_margin_over_outer_B': {

@@ -84,6 +84,61 @@ export interface ThiefInfo {
   rect: NormRect
 }
 
+/**
+ * The five real engine factor contributions of one region.
+ *
+ * Each entry is the mean over the region of channel x effective weight,
+ * computed from the exact channels the engine sums before smoothing. The five
+ * values therefore add up to the region mean of the pre-smoothing weighted
+ * sum (within Float32 rounding). There is no OCR, clutter penalty, calibrated
+ * contrast-ratio score or semantic term involved.
+ */
+export interface FactorVector {
+  contrast: number
+  color: number
+  edge: number
+  text: number
+  center: number
+}
+
+/** One region with its five factor contributions and the sum-parity check. */
+export interface FactorRegion {
+  /** normalised region rectangle */
+  rect: NormRect
+  factors: FactorVector
+  /** mean of the pre-smoothing weighted sum over the same pixels */
+  rawMean: number
+  /** |sum(factors) - rawMean| */
+  sumAbsError: number
+  /** number of map pixels covered by the region */
+  pixelCount: number
+}
+
+/**
+ * Optional diagnostics for one analysed side.
+ *
+ * grid holds the sixteen 4x4 thief-grid cells (row-major, index =
+ * row * 4 + col) using the same cell bounds as the attention-thief grid, so
+ * the fixed Before thief cell can be compared on both sides. cta holds the
+ * goal-CTA region when a CTA rectangle was supplied.
+ */
+export interface SaliencyDiagnostics {
+  grid: FactorRegion[]
+  gridShares: number[]
+  cta: FactorRegion | null
+  rois: Record<string, RoiSummary>
+}
+
+type MapBounds = [x0: number, y0: number, x1: number, y1: number]
+
+export interface RoiSummary {
+  bounds: MapBounds
+  pixelMass: number
+  pixelShare: number
+  peakMass: number
+  peakShare: number
+  factors: FactorRegion | null
+}
 export interface SaliencyResult {
   mapWidth: number
   mapHeight: number
@@ -103,6 +158,12 @@ export interface SaliencyResult {
   thief: ThiefInfo | null
   /** measured wall clock time of this computation, in milliseconds */
   ms: number
+  /**
+   * Optional five-factor diagnostics. Present only when the analysis was
+   * requested with diagnostics enabled; the heatmap and every other metric
+   * are identical with diagnostics on or off.
+   */
+  diagnostics?: SaliencyDiagnostics
 }
 
 export interface AnalyzeOptions {
@@ -111,6 +172,13 @@ export interface AnalyzeOptions {
   params?: Partial<SaliencyParams>
   /** width in pixels of the saliency map (the height follows the aspect ratio) */
   mapWidth?: number
+  /**
+   * Request the five-factor diagnostics (16 thief-grid cells plus the goal
+   * CTA region). Purely additive: the map, peaks, fixations and shares are
+   * bit-identical with diagnostics on or off.
+   */
+  diagnostics?: boolean
+  namedRois?: Readonly<Record<string, NormRect>>
 }
 
 const now = (): number =>
@@ -523,6 +591,127 @@ function computeChannels(img: EngineImage): Channels {
 }
 
 /* ------------------------------------------------------------------ *
+ * Factor diagnostics
+ * ------------------------------------------------------------------ */
+
+/**
+ * Mean weighted contribution of each of the five real engine channels over a
+ * map region, plus the sum-parity check against the pre-smoothing weighted
+ * sum of the very same pixels.
+ */
+function regionFactorVector(
+  ch: Channels,
+  raw: Float32Array,
+  params: SaliencyParams,
+  w: number,
+  [x0, y0, x1, y1]: MapBounds,
+): Omit<FactorRegion, 'rect'> | null {
+  const pixelCount = Math.max(0, x1 - x0) * Math.max(0, y1 - y0)
+  if (pixelCount <= 0) return null
+  let sContrast = 0
+  let sColor = 0
+  let sEdge = 0
+  let sText = 0
+  let sCenter = 0
+  let sRaw = 0
+  for (let y = y0; y < y1; y++) {
+    const row = y * w
+    for (let x = x0; x < x1; x++) {
+      const i = row + x
+      sContrast += params.contrast * ch.contrast[i]
+      sColor += params.color * ch.color[i]
+      sEdge += params.edge * ch.edge[i]
+      sText += params.text * ch.text[i]
+      sCenter += params.center * ch.center[i]
+      sRaw += raw[i]
+    }
+  }
+  const factors: FactorVector = {
+    contrast: sContrast / pixelCount,
+    color: sColor / pixelCount,
+    edge: sEdge / pixelCount,
+    text: sText / pixelCount,
+    center: sCenter / pixelCount,
+  }
+  const rawMean = sRaw / pixelCount
+  const factorSum =
+    factors.contrast + factors.color + factors.edge + factors.text + factors.center
+  return { factors, rawMean, sumAbsError: Math.abs(factorSum - rawMean), pixelCount }
+}
+
+const GRID_SIZE = 4
+
+function gridCellRect(col: number, row: number): NormRect {
+  return { x: col / GRID_SIZE, y: row / GRID_SIZE, w: 1 / GRID_SIZE, h: 1 / GRID_SIZE }
+}
+
+function gridCellBounds(col: number, row: number, w: number, h: number): MapBounds {
+  return [
+    Math.floor((col * w) / GRID_SIZE),
+    Math.floor((row * h) / GRID_SIZE),
+    Math.floor(((col + 1) * w) / GRID_SIZE),
+    Math.floor(((row + 1) * h) / GRID_SIZE),
+  ]
+}
+
+function roiBounds(rect: NormRect, w: number, h: number): MapBounds {
+  return [
+    Math.max(0, Math.floor(rect.x * w)),
+    Math.max(0, Math.floor(rect.y * h)),
+    Math.min(w, Math.ceil((rect.x + rect.w) * w)),
+    Math.min(h, Math.ceil((rect.y + rect.h) * h)),
+  ]
+}
+
+function scoreRoi(
+  heatmap: Float32Array,
+  peaks: readonly Peak[],
+  total: number,
+  totalPeakMass: number,
+  w: number,
+  h: number,
+  [x0, y0, x1, y1]: MapBounds,
+): Omit<RoiSummary, 'bounds' | 'factors'> {
+  let pixelMass = 0
+  let peakMass = 0
+  if (total > 0) {
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) pixelMass += heatmap[y * w + x]
+    }
+    for (const peak of peaks) {
+      const x = peak.x * (w - 1)
+      const y = peak.y * (h - 1)
+      if (x >= x0 && x < x1 && y >= y0 && y < y1) peakMass += peak.value
+    }
+  }
+  return {
+    pixelMass,
+    pixelShare: total > 0 ? (pixelMass / total) * 100 : 0,
+    peakMass,
+    peakShare: totalPeakMass > 0 ? (peakMass / totalPeakMass) * 100 : 0,
+  }
+}
+
+function buildFactorGrid(
+  ch: Channels, raw: Float32Array, params: SaliencyParams, w: number, h: number,
+): FactorRegion[] {
+  return Array.from({ length: GRID_SIZE ** 2 }, (_, index) => {
+    const col = index % GRID_SIZE
+    const row = Math.floor(index / GRID_SIZE)
+    const region = regionFactorVector(ch, raw, params, w, gridCellBounds(col, row, w, h))
+    return {
+      rect: gridCellRect(col, row),
+      ...(region ?? {
+        factors: { contrast: 0, color: 0, edge: 0, text: 0, center: 0 },
+        rawMean: 0,
+        sumAbsError: 0,
+        pixelCount: 0,
+      }),
+    }
+  })
+}
+
+/* ------------------------------------------------------------------ *
  * Main entry point
  * ------------------------------------------------------------------ */
 
@@ -560,36 +749,37 @@ export function computeSaliency(img: EngineImage, options: AnalyzeOptions = {}):
   // which is the standard proxy for where attention goes. Raw pixel mass is
   // kept as a secondary number because it is dominated by the area of large
   // text blocks.
-  const peaks = findPeaks(heatmap, w, h, Math.max(3, Math.round(w * 0.035)))
+  const peaks = extractSaliencyPeaks(heatmap, w, h)
   let peakMass = 0
   for (const p of peaks) peakMass += p.value
 
-  // --- CTA attention share ------------------------------------------
-  let ctaShare = 0
-  let ctaMass = 0
-  let ctaPixelShare = 0
-  if (options.cta && total > 0) {
-    const x0 = Math.max(0, Math.floor(options.cta.x * w))
-    const x1 = Math.min(w, Math.ceil((options.cta.x + options.cta.w) * w))
-    const y0 = Math.max(0, Math.floor(options.cta.y * h))
-    const y1 = Math.min(h, Math.ceil((options.cta.y + options.cta.h) * h))
-    let inside = 0
-    for (let y = y0; y < y1; y++) {
-      for (let x = x0; x < x1; x++) inside += heatmap[y * w + x]
-    }
-    ctaPixelShare = (inside / total) * 100
-    for (const p of peaks) {
-      const px = p.x * (w - 1)
-      const py = p.y * (h - 1)
-      if (px >= x0 && px < x1 && py >= y0 && py < y1) {
-        ctaMass += p.value
-      }
-    }
-    if (peakMass > 0) ctaShare = (ctaMass / peakMass) * 100
-  }
+  const cta = options.cta ?? null
+  const ctaBounds = cta && roiBounds(cta, w, h)
+  const ctaScore = ctaBounds && scoreRoi(heatmap, peaks, total, peakMass, w, h, ctaBounds)
 
-  // --- attention thief -----------------------------------------------
-  const thief = findThief(peaks, w, h, ch, peakMass, options.cta ?? null)
+  const cellMass = peakGridMass(peaks)
+  const thief = findThief(cellMass, w, h, ch, peakMass, cta)
+
+  let diagnostics: SaliencyDiagnostics | undefined
+  if (options.diagnostics) {
+    const measureFactors = (rect: NormRect, bounds: MapBounds): FactorRegion | null => {
+      const region = regionFactorVector(ch, raw, params, w, bounds)
+      return region && { rect, ...region }
+    }
+    const rois = Object.fromEntries(
+      Object.entries(options.namedRois ?? {}).map(([id, rect]) => {
+        const bounds = roiBounds(rect, w, h)
+        const score = scoreRoi(heatmap, peaks, total, peakMass, w, h, bounds)
+        return [id, { bounds, ...score, factors: measureFactors(rect, bounds) }]
+      }),
+    )
+    diagnostics = {
+      grid: buildFactorGrid(ch, raw, params, w, h),
+      gridShares: gridShares(cellMass, peakMass),
+      cta: cta && ctaBounds && measureFactors(cta, ctaBounds),
+      rois,
+    }
+  }
 
   // --- scanpath via Inhibition of Return ------------------------------
   const fixations = findFixations(heatmap, w, h, params.iorRadius)
@@ -599,11 +789,12 @@ export function computeSaliency(img: EngineImage, options: AnalyzeOptions = {}):
     mapHeight: h,
     heatmap,
     fixations,
-    ctaShare,
-    ctaPixelShare,
-    ctaMass,
+    ctaShare: ctaScore?.peakShare ?? 0,
+    ctaPixelShare: ctaScore?.pixelShare ?? 0,
+    ctaMass: ctaScore?.peakMass ?? 0,
     thief,
     ms: now() - t0,
+    ...(diagnostics && { diagnostics }),
   }
 }
 
@@ -619,7 +810,9 @@ export interface Peak {
  * Extract the attention events: the local maxima of the saliency map, found with
  * non maximum suppression so that one blob counts once.
  */
-function findPeaks(sharp: Float32Array, w: number, h: number, sep: number): Peak[] {
+export function extractSaliencyPeaks(sharp: Float32Array, w: number, h: number): Peak[] {
+  if (w <= 0 || h <= 0 || sharp.length !== w * h) return []
+  const sep = Math.max(3, Math.round(w * 0.035))
   const n = w * h
   const masked = new Float32Array(n)
   masked.set(sharp)
@@ -742,20 +935,40 @@ function findFixations(
   return out
 }
 
+function peakGridMass(peaks: readonly Peak[]): Float64Array {
+  const cellMass = new Float64Array(GRID_SIZE ** 2)
+  for (const peak of peaks) {
+    const col = Math.min(GRID_SIZE - 1, Math.floor(peak.x * GRID_SIZE))
+    const row = Math.min(GRID_SIZE - 1, Math.floor(peak.y * GRID_SIZE))
+    cellMass[row * GRID_SIZE + col] += peak.value
+  }
+  return cellMass
+}
+
+function gridShares(cellMass: Float64Array, total: number): number[] {
+  return Array.from(cellMass, (mass) => total > 0 ? (mass / total) * 100 : 0)
+}
+
+/** Peak share in all 16 cells, before CTA eligibility and the winner cutoff. */
+export function computeThiefGridShares(heatmap: Float32Array, w: number, h: number): number[] {
+  const peaks = extractSaliencyPeaks(heatmap, w, h)
+  return gridShares(peakGridMass(peaks), peaks.reduce((sum, peak) => sum + peak.value, 0))
+}
+
 function findThief(
-  peaks: Peak[],
+  cellMass: Float64Array,
   w: number,
   h: number,
   ch: Channels,
   total: number,
   cta: NormRect | null,
 ): ThiefInfo | null {
-  if (total <= 0 || peaks.length === 0) return null
-  const cols = 4
-  const rows = 4
+  if (total <= 0) return null
+  const cols = GRID_SIZE
+  const rows = GRID_SIZE
   const ctaOverlap = (cx: number, cy: number): boolean => {
     if (!cta) return false
-    const r = { x: cx / cols, y: cy / rows, w: 1 / cols, h: 1 / rows }
+    const r = gridCellRect(cx, cy)
     const ox = Math.max(0, Math.min(r.x + r.w, cta.x + cta.w) - Math.max(r.x, cta.x))
     const oy = Math.max(0, Math.min(r.y + r.h, cta.y + cta.h) - Math.max(r.y, cta.y))
     const overlap = ox * oy
@@ -764,12 +977,6 @@ function findThief(
 
   let bestCell = -1
   let bestMass = 0
-  const cellMass = new Float64Array(cols * rows)
-  for (const p of peaks) {
-    const cx = Math.min(cols - 1, Math.floor(p.x * cols))
-    const cy = Math.min(rows - 1, Math.floor(p.y * rows))
-    cellMass[cy * cols + cx] += p.value
-  }
   for (let cy = 0; cy < rows; cy++) {
     for (let cx = 0; cx < cols; cx++) {
       const mass = cellMass[cy * cols + cx]
@@ -786,10 +993,7 @@ function findThief(
 
   const cx = bestCell % cols
   const cy = Math.floor(bestCell / cols)
-  const x0 = Math.floor((cx * w) / cols)
-  const x1 = Math.floor(((cx + 1) * w) / cols)
-  const y0 = Math.floor((cy * h) / rows)
-  const y1 = Math.floor(((cy + 1) * h) / rows)
+  const [x0, y0, x1, y1] = gridCellBounds(cx, cy, w, h)
 
   // Characterise the region so the diagnosis can name it in plain english.
   // The statistics are taken over the whole cell of the grid.
@@ -835,6 +1039,6 @@ function findThief(
   return {
     label: kind + ' in the ' + position,
     share,
-    rect: { x: cx / cols, y: cy / rows, w: 1 / cols, h: 1 / rows },
+    rect: gridCellRect(cx, cy),
   }
 }

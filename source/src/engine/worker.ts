@@ -7,16 +7,16 @@
  *  3. Same-screenshot model comparison (params = v1, secondParams = v2).
  */
 
-import { computeThiefGridShares } from './comparison'
 import {
   applyStress,
   computeSaliency,
+  computeThiefGridShares,
   type EngineImage,
   type NormRect,
   type Patch,
   type SaliencyParams,
   type SaliencyResult,
-} from './saliency'
+} from './saliency.ts'
 
 export interface WorkerImagePayload {
   width: number
@@ -36,6 +36,15 @@ export interface AnalyzeRequest {
   secondParams?: Partial<SaliencyParams> | null
   mapWidth: number
   stress: 'glare' | null
+  /**
+   * Request the optional five-factor diagnostics for both sides. Purely
+   * additive: maps, peaks, fixations and shares are unchanged.
+   */
+  diagnostics?: boolean
+  namedRois?: {
+    before: Readonly<Record<string, NormRect>>
+    after: Readonly<Record<string, NormRect>>
+  }
 }
 
 export interface AnalyzeResponse {
@@ -61,6 +70,8 @@ export function runAnalyzeRequest(req: AnalyzeRequest): AnalyzeResponse {
     patches: [],
     params: req.params,
     mapWidth: req.mapWidth,
+    diagnostics: req.diagnostics,
+    namedRois: req.namedRois?.before,
   })
 
   const afterCta = req.secondCta !== undefined ? req.secondCta : req.cta
@@ -79,6 +90,8 @@ export function runAnalyzeRequest(req: AnalyzeRequest): AnalyzeResponse {
       patches: [],
       params: afterParams,
       mapWidth: req.mapWidth,
+      diagnostics: req.diagnostics,
+      namedRois: req.namedRois?.after,
     })
   } else {
     after = computeSaliency(stressedBefore, {
@@ -86,15 +99,17 @@ export function runAnalyzeRequest(req: AnalyzeRequest): AnalyzeResponse {
       patches: req.secondParams ? [] : req.patches,
       params: afterParams,
       mapWidth: req.mapWidth,
+      diagnostics: req.diagnostics,
+      namedRois: req.namedRois?.after,
     })
   }
 
-  const beforeThiefGrid = computeThiefGridShares(
+  const beforeThiefGrid = before.diagnostics?.gridShares ?? computeThiefGridShares(
     before.heatmap,
     before.mapWidth,
     before.mapHeight,
   )
-  const afterThiefGrid = computeThiefGridShares(
+  const afterThiefGrid = after.diagnostics?.gridShares ?? computeThiefGridShares(
     after.heatmap,
     after.mapWidth,
     after.mapHeight,

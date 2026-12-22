@@ -4,6 +4,7 @@
 
 import { analysisSize } from './engine/analysis'
 import type { EngineImage } from './engine/saliency'
+import { verificationImageSide } from './presets/verificationPresets'
 import { drawPreset, getPreset, type Ctx2D, type PresetArtwork } from './presets/presets'
 
 export interface LoadedImage {
@@ -129,7 +130,7 @@ export function loadAnalysisImage(id: string): Promise<ImageData> {
  *  - uploads/custom canvases downscale with analysisSize + drawScaled.
  */
 export async function readAnalysisPixels(source: LoadedImage): Promise<ImageData> {
-  if (source.source === 'preset') {
+  if (source.source === 'preset' || (source.source === 'bundled' && verificationImageSide(source.id))) {
     return loadAnalysisImage(source.id)
   }
   const target = analysisSize(source.width, source.height)

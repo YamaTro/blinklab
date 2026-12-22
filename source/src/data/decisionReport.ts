@@ -11,6 +11,7 @@ import { ANALYSIS_BOX, analysisSize } from '../engine/analysis'
 import {
   buildComparisonMetrics,
   checkFramingAlignment,
+  comparisonFactors,
   parseThiefLabel,
   thiefGridCoord,
   thiefRectToCell,
@@ -21,6 +22,7 @@ import {
 } from '../engine/comparison'
 import type {
   EngineImage,
+  FactorVector,
   Fixation,
   NormRect,
   Patch,
@@ -31,6 +33,12 @@ import type {
 } from '../engine/saliency'
 import { runAnalyzeRequest, type AnalyzeRequest, type AnalyzeResponse } from '../engine/worker'
 import { PRESETS } from '../presets/presets'
+import {
+  evaluateVerificationPreset,
+  getVerificationPreset,
+  matchesVerificationPreset,
+  verificationRois,
+} from '../presets/verificationPresets'
 import {
   calibrationDecision,
   evidenceSources,
@@ -95,13 +103,7 @@ export const VERIFICATION_IMAGE_IDS: ReadonlySet<string> = new Set([
   'holdout-03-news',
 ])
 
-export interface FactorVector {
-  contrast: number
-  color: number
-  edge: number
-  text: number
-  center: number
-}
+export type { FactorVector } from '../engine/saliency'
 
 export interface SideFactors {
   cta: FactorVector | null
@@ -522,6 +524,10 @@ export function buildDecisionReport(input: BuildDecisionReportInput): DecisionRe
         }
       : null
 
+  const cellIndex = metrics.fixedThiefCell?.cellIndex
+  const beforeFactors = input.beforeFactors ?? comparisonFactors(input.results.before, cellIndex)
+  const afterFactors = input.afterFactors ?? comparisonFactors(input.results.after, cellIndex)
+
   const report: DecisionReportV1 = {
     kind: DECISION_REPORT_KIND,
     schemaVersion: DECISION_REPORT_SCHEMA_VERSION,
@@ -561,8 +567,8 @@ export function buildDecisionReport(input: BuildDecisionReportInput): DecisionRe
         fixations: cleanFixations(input.results.before.fixations),
         thief: cleanThief(input.results.before.thief),
         factors: {
-          cta: cleanFactorVector(input.beforeFactors?.cta),
-          fixedThiefCell: cleanFactorVector(input.beforeFactors?.fixedThiefCell),
+          cta: cleanFactorVector(beforeFactors.cta),
+          fixedThiefCell: cleanFactorVector(beforeFactors.fixedThiefCell),
         },
       },
       after: {
@@ -573,8 +579,8 @@ export function buildDecisionReport(input: BuildDecisionReportInput): DecisionRe
         fixations: cleanFixations(input.results.after.fixations),
         thief: cleanThief(input.results.after.thief),
         factors: {
-          cta: cleanFactorVector(input.afterFactors?.cta),
-          fixedThiefCell: cleanFactorVector(input.afterFactors?.fixedThiefCell),
+          cta: cleanFactorVector(afterFactors.cta),
+          fixedThiefCell: cleanFactorVector(afterFactors.fixedThiefCell),
         },
       },
       delta: {
@@ -1690,8 +1696,6 @@ export async function replayAndVerifyDecisionReport(
   inputs: {
     before: EngineImage
     after: EngineImage
-    beforeFactors?: SideFactors | null
-    afterFactors?: SideFactors | null
   },
 ): Promise<ReplayVerificationResult> {
   const validation = validateDecisionReportObject(report)
@@ -1718,7 +1722,17 @@ export async function replayAndVerifyDecisionReport(
     }
   }
 
-  const mode = validReport.comparison.mode
+  const { comparison } = validReport
+  const fixture = getVerificationPreset(comparison.fixtureId)
+  if ((fixture && !matchesVerificationPreset(fixture, comparison)) ||
+      (validReport.fixtureChecks && !fixture)) {
+    return {
+      ok: false,
+      code: 'replay_mismatch',
+      message: 'The report’s fixture checks require the canonical screenshot pair, CTA regions, and baseline stress setting.',
+    }
+  }
+  const mode = comparison.mode
   const patches: Patch[] = validReport.comparison.patches.map((p, idx) => ({
     id: `replay-${p.kind}-${idx}`,
     kind: p.kind,
@@ -1780,7 +1794,11 @@ export async function replayAndVerifyDecisionReport(
             stress: validReport.comparison.stress,
           }
 
-  const response = runAnalyzeRequest(req)
+  const response = runAnalyzeRequest({
+    ...req,
+    diagnostics: true,
+    namedRois: fixture && verificationRois(fixture),
+  })
   const metrics = buildComparisonMetrics({
     before: response.before,
     after: response.after,
@@ -1829,7 +1847,7 @@ export async function replayAndVerifyDecisionReport(
     recomputedShare: number | null,
     recomputedPixelShare: number | null,
     recomputedRank: FixationRank | null,
-    recomputedFactors?: SideFactors | null,
+    recomputedFactors: SideFactors,
   ) => {
     checkInt(`results.${label}.mapSize[0]`, expected.mapSize[0], recomputedRes.mapWidth)
     checkInt(`results.${label}.mapSize[1]`, expected.mapSize[1], recomputedRes.mapHeight)
@@ -1875,18 +1893,35 @@ export async function replayAndVerifyDecisionReport(
       checkRect(`results.${label}.thief.rect`, expected.thief.rect, recomputedRes.thief.rect)
     }
 
-    if (recomputedFactors) {
-      for (const slot of ['cta', 'fixedThiefCell'] as const) {
-        const expF = expected.factors[slot]
-        const actF = recomputedFactors[slot]
-        if ((expF === null) !== (actF === null)) {
-          mismatches.push(`results.${label}.factors.${slot} presence mismatch`)
-        } else if (expF && actF) {
-          for (const k of ['contrast', 'color', 'edge', 'text', 'center'] as const) {
-            checkFloat(`results.${label}.factors.${slot}.${k}`, expF[k], actF[k])
-          }
+    for (const slot of ['cta', 'fixedThiefCell'] as const) {
+      const expectedFactors = expected.factors[slot]
+      const actualFactors = recomputedFactors[slot]
+      // Earlier schema-v1 exports left these fields null.
+      if (expectedFactors && !actualFactors) {
+        mismatches.push(`results.${label}.factors.${slot} presence mismatch`)
+      } else if (expectedFactors && actualFactors) {
+        for (const k of ['contrast', 'color', 'edge', 'text', 'center'] as const) {
+          checkFloat(`results.${label}.factors.${slot}.${k}`, expectedFactors[k], actualFactors[k])
         }
       }
+    }
+  }
+
+  const cellIndex = metrics.fixedThiefCell?.cellIndex
+  const checks = fixture && evaluateVerificationPreset(fixture, response.before, response.after)
+  if (validReport.fixtureChecks) {
+    if (!checks || checks.length !== validReport.fixtureChecks.length) {
+      mismatches.push('fixtureChecks length mismatch')
+    } else {
+      validReport.fixtureChecks.forEach((expected, index) => {
+        const actual = checks[index]
+        if (expected.id !== actual.id || expected.op !== actual.op ||
+            expected.threshold !== actual.threshold || expected.pass !== actual.pass) {
+          mismatches.push(`fixtureChecks[${index}] assertion mismatch`)
+        }
+        if (actual.integerExact) checkInt(`fixtureChecks[${index}].actual`, expected.actual, actual.actual)
+        else checkFloat(`fixtureChecks[${index}].actual`, expected.actual, actual.actual)
+      })
     }
   }
 
@@ -1897,7 +1932,7 @@ export async function replayAndVerifyDecisionReport(
     metrics.beforeShare,
     metrics.beforePixelShare,
     metrics.beforeRank,
-    inputs.beforeFactors,
+    comparisonFactors(response.before, cellIndex),
   )
   checkSide(
     'after',
@@ -1906,7 +1941,7 @@ export async function replayAndVerifyDecisionReport(
     metrics.afterShare,
     metrics.afterPixelShare,
     metrics.afterRank,
-    inputs.afterFactors,
+    comparisonFactors(response.after, cellIndex),
   )
 
   checkFloat('results.delta.sharePp', validReport.results.delta.sharePp, metrics.sharePp)
@@ -1980,9 +2015,7 @@ export async function replayAndVerifyDecisionReport(
     view: validReport.view,
     results: response,
     metrics,
-    beforeFactors: inputs.beforeFactors ?? validReport.results.before.factors,
-    afterFactors: inputs.afterFactors ?? validReport.results.after.factors,
-    fixtureChecks: validReport.fixtureChecks,
+    fixtureChecks: checks ?? null,
   })
 
   return {
@@ -2992,7 +3025,21 @@ export function drawDecisionReportCard(
   ctx.fillStyle = '#F8FAFC'
   ctx.font = cardFont(14, 700)
 
-  if (bRes.factors.cta && aRes.factors.cta) {
+  if (report.fixtureChecks && report.fixtureChecks.length > 0) {
+    const passCount = report.fixtureChecks.filter((c) => c.pass).length
+    ctx.fillText(
+      `Fixture Assertions (${passCount}/${report.fixtureChecks.length} PASS)`,
+      rx + 18,
+      my + 24,
+    )
+    report.fixtureChecks.slice(0, 3).forEach((chk, idx) => {
+      const cy = my + 48 + idx * 23
+      ctx.font = cardFont(11, 600, true)
+      ctx.fillStyle = chk.pass ? '#A7F3D0' : '#FECDD3'
+      const line = `${chk.pass ? 'PASS' : 'FAIL'} · ${chk.id}: ${chk.actual.toFixed(2)} (${chk.op} ${chk.threshold})`
+      ctx.fillText(truncateToWidth(ctx, line, rw - 36), rx + 18, cy)
+    })
+  } else if (bRes.factors.cta && aRes.factors.cta) {
     ctx.fillText('Goal CTA Pre-Smoothing Factor Δ', rx + 18, my + 24)
     const keys = ['contrast', 'color', 'edge', 'text', 'center'] as const
     keys.forEach((k, idx) => {
@@ -3007,20 +3054,6 @@ export function drawDecisionReportCard(
       ctx.font = cardFont(12, 700, true)
       ctx.fillStyle = '#F8FAFC'
       ctx.fillText(fmtSignedScore(dv, 3), cx, cy + 16)
-    })
-  } else if (report.fixtureChecks && report.fixtureChecks.length > 0) {
-    const passCount = report.fixtureChecks.filter((c) => c.pass).length
-    ctx.fillText(
-      `Fixture Assertions (${passCount}/${report.fixtureChecks.length} PASS)`,
-      rx + 18,
-      my + 24,
-    )
-    report.fixtureChecks.slice(0, 3).forEach((chk, idx) => {
-      const cy = my + 48 + idx * 23
-      ctx.font = cardFont(11, 600, true)
-      ctx.fillStyle = chk.pass ? '#A7F3D0' : '#FECDD3'
-      const line = `${chk.pass ? 'PASS' : 'FAIL'} · ${chk.id}: ${chk.actual.toFixed(2)} (${chk.op} ${chk.threshold})`
-      ctx.fillText(truncateToWidth(ctx, line, rw - 36), rx + 18, cy)
     })
   } else {
     ctx.fillText('Predicted Scanpath Shift (1 → 2 → 3)', rx + 18, my + 24)

@@ -269,7 +269,7 @@ export default function DecisionReportExport({
       }
 
       onRestore({
-        report: candidate,
+        report: replay.replayedReport,
         beforeImage,
         afterImage,
         results: replay.response,

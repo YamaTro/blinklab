@@ -2,6 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import BlinkRound from './components/BlinkRound'
 import ComparisonPanel, { type PairEditSide } from './components/ComparisonPanel'
 import ControlPanel from './components/ControlPanel'
+import FactorBreakdown from './components/FactorBreakdown'
+import VerificationPresets from './components/VerificationPresets'
 import DecisionReportExport, {
   type DecisionReportRestorePayload,
 } from './components/DecisionReportExport'
@@ -32,6 +34,8 @@ import {
 import type { AnalyzeRequest, AnalyzeResponse } from './engine/worker'
 import {
   cloneCanvas,
+  loadAnalysisImage,
+  loadBundledScreen,
   loadImageFile,
   loadImagePair,
   readAnalysisEngineImage,
@@ -40,6 +44,12 @@ import {
   type LoadedImage,
 } from './imageUtils'
 import { getPreset, presetCtaRect } from './presets/presets'
+import {
+  evaluateVerificationPreset,
+  getVerificationPreset,
+  verificationImageSide,
+  verificationRois,
+} from './presets/verificationPresets'
 import { strings, type Language } from './strings'
 
 type TabId = 'predict' | 'blink' | 'lab'
@@ -55,7 +65,7 @@ function defaultCtaForImage(img: LoadedImage): NormRect {
   if (img.source === 'preset') {
     return presetCtaRect(getPreset(img.id))
   }
-  return { ...DEFAULT_UPLOAD_CTA }
+  return verificationImageSide(img.id)?.cta ?? { ...DEFAULT_UPLOAD_CTA }
 }
 
 /**
@@ -144,6 +154,8 @@ export default function App() {
   const [pairAfterCta, setPairAfterCta] = useState<NormRect>(() => presetCtaRect(DEFAULT_PRESET))
   const [pairEditSide, setPairEditSide] = useState<PairEditSide>('after')
   const [sameFramingConfirmed, setSameFramingConfirmed] = useState(false)
+  const [verification, setVerification] = useState<{ id: string; inputKey: string } | null>(null)
+  const [loadingPreset, setLoadingPreset] = useState<string | null>(null)
 
   // Shared presentation & stress state
   const [opacity, setOpacity] = useState(0.65)
@@ -159,6 +171,7 @@ export default function App() {
   // SHA-256 analysis input digests for the Decision Report, computed over the
   // exact working RGBA buffers the worker scored (before stress and patches)
   const [analysisDigests, setAnalysisDigests] = useState<{
+    results: AnalysisResults
     before: string
     after: string
   } | null>(null)
@@ -168,6 +181,13 @@ export default function App() {
   const pending = useRef(new Map<number, (res: AnalyzeResponse) => void>())
   const revisionTracker = useRef(createRevisionTracker())
   const inputKeyRef = useRef('')
+  const imageLoadRevision = useRef(0)
+
+  const beginImageLoad = useCallback(() => {
+    setLoadingPreset(null)
+    setError(null)
+    return ++imageLoadRevision.current
+  }, [])
 
   const presetId = image.source === 'preset' ? image.id : ''
 
@@ -237,8 +257,18 @@ export default function App() {
   )
   inputKeyRef.current = inputKey
 
+  const selectedPreset = verification?.inputKey === inputKey
+    ? getVerificationPreset(verification.id)
+    : undefined
+  useEffect(() => {
+    if (verification && verification.inputKey !== inputKey) setVerification(null)
+  }, [verification, inputKey])
+
   const currentResults = settled && settled.inputKey === inputKey ? settled.results : null
   const isPending = busy || currentResults === null
+  const fixtureChecks = useMemo(() => selectedPreset && currentResults
+    ? evaluateVerificationPreset(selectedPreset, currentResults.before, currentResults.after)
+    : null, [selectedPreset, currentResults])
 
   const framing = useMemo(
     () =>
@@ -306,7 +336,7 @@ export default function App() {
         computeAnalysisInputDigest(afterPixels),
       ])
       if (cancelled) return
-      setAnalysisDigests({ before: beforeDigest, after: afterDigest })
+      setAnalysisDigests({ results: currentResults, before: beforeDigest, after: afterDigest })
     }
     void run().catch(() => {
       if (!cancelled) setAnalysisDigests(null)
@@ -318,11 +348,12 @@ export default function App() {
 
   // One resolved comparison revision -> one auditable Decision Report snapshot.
   const decisionReport = useMemo<DecisionReportV1 | null>(() => {
-    if (!currentResults || !comparisonMetrics || !analysisDigests) return null
+    if (!currentResults || !comparisonMetrics || analysisDigests?.results !== currentResults ||
+        (selectedPreset && !fixtureChecks)) return null
     try {
       return buildDecisionReport({
         mode: compareMode,
-        fixtureId: null,
+        fixtureId: selectedPreset?.id,
         modelId: 'v2',
         beforeImage: {
           id: activeBeforeImage.id,
@@ -354,7 +385,7 @@ export default function App() {
         },
         results: currentResults,
         metrics: comparisonMetrics,
-        fixtureChecks: null,
+        fixtureChecks,
       })
     } catch {
       return null
@@ -363,6 +394,8 @@ export default function App() {
     currentResults,
     comparisonMetrics,
     analysisDigests,
+    selectedPreset,
+    fixtureChecks,
     compareMode,
     activeBeforeImage,
     activeAfterImage,
@@ -432,6 +465,8 @@ export default function App() {
           secondParams: studyModels.v2,
           mapWidth: ANALYSIS_BOX,
           stress: stressMode,
+          diagnostics: true,
+          namedRois: selectedPreset && verificationRois(selectedPreset),
         }
         callbacks.set(ticket.id, (res) => {
           if (cancelled) return
@@ -458,6 +493,7 @@ export default function App() {
               secondParams: studyModels.v2,
               mapWidth: ANALYSIS_BOX,
               stress: stressMode,
+              diagnostics: true,
             }
           : {
               id: ticket.id,
@@ -468,6 +504,7 @@ export default function App() {
               params: studyModels.v2,
               mapWidth: ANALYSIS_BOX,
               stress: stressMode,
+              diagnostics: true,
             }
 
       callbacks.set(ticket.id, (res) => {
@@ -499,12 +536,64 @@ export default function App() {
     activeAfterCta,
     activePatches,
     stress,
+    selectedPreset,
   ])
 
+  const handleVerificationPreset = useCallback(async (id: string) => {
+    const preset = getVerificationPreset(id)
+    if (!preset) return
+    const revision = beginImageLoad()
+    const previousInput = inputKeyRef.current
+    setLoadingPreset(id)
+    try {
+      // The full-resolution screens are the display inputs; the canonical
+      // 256 px analysis PNGs are preloaded here so the worker scores exactly the
+      // same pixels as the Track B CLI and a missing asset fails fast.
+      const [before, after] = await Promise.all([
+        loadBundledScreen(preset.before.assetId),
+        loadBundledScreen(preset.after.assetId),
+        loadAnalysisImage(preset.before.assetId),
+        loadAnalysisImage(preset.after.assetId),
+      ])
+      if (revision !== imageLoadRevision.current || previousInput !== inputKeyRef.current) return
+      setPairBeforeImage(before)
+      setPairAfterImage(after)
+      setPairBeforeCta(preset.before.cta)
+      setPairAfterCta(preset.after.cta)
+      setPairEditSide('after')
+      setCompareMode('pair')
+      setViewMode('side-by-side')
+      setSameFramingConfirmed(true)
+      setSplitPos(0.5)
+      setStress(false)
+      setPatches([])
+      setMode('cta')
+      setVerification({
+        id,
+        inputKey: buildInputKey({
+          compareMode: 'pair',
+          before,
+          after,
+          beforeCta: preset.before.cta,
+          afterCta: preset.after.cta,
+          patches: [],
+          stress: false,
+        }),
+      })
+    } catch {
+      if (revision === imageLoadRevision.current && previousInput === inputKeyRef.current) {
+        setError('verificationPreset')
+      }
+    } finally {
+      if (revision === imageLoadRevision.current) setLoadingPreset(null)
+    }
+  }, [beginImageLoad])
+
   const handleFile = useCallback(async (file: File) => {
-    setError(null)
+    const revision = beginImageLoad()
     try {
       const loaded = await loadImageFile(file)
+      if (revision !== imageLoadRevision.current) return
       setImage(loaded)
       setCta({ ...DEFAULT_UPLOAD_CTA })
       setPatches([])
@@ -513,41 +602,44 @@ export default function App() {
         setCompareMode('patches')
       }
     } catch {
-      setError('file')
+      if (revision === imageLoadRevision.current) setError('file')
     }
-  }, [compareMode])
+  }, [beginImageLoad, compareMode])
 
   const handleLoadBeforeFile = useCallback(async (file: File) => {
-    setError(null)
+    const revision = beginImageLoad()
     try {
       const loaded = await loadImageFile(file)
+      if (revision !== imageLoadRevision.current) return
       setPairBeforeImage(loaded)
       setPairBeforeCta({ ...DEFAULT_UPLOAD_CTA })
       setSameFramingConfirmed(false)
       setPairEditSide('before')
     } catch {
-      setError('pairFile')
+      if (revision === imageLoadRevision.current) setError('pairFile')
     }
-  }, [])
+  }, [beginImageLoad])
 
   const handleLoadAfterFile = useCallback(async (file: File) => {
-    setError(null)
+    const revision = beginImageLoad()
     try {
       const loaded = await loadImageFile(file)
+      if (revision !== imageLoadRevision.current) return
       setPairAfterImage(loaded)
       setPairAfterCta({ ...DEFAULT_UPLOAD_CTA })
       setSameFramingConfirmed(false)
       setPairEditSide('after')
     } catch {
-      setError('pairFile')
+      if (revision === imageLoadRevision.current) setError('pairFile')
     }
-  }, [])
+  }, [beginImageLoad])
 
   // Atomic two-file staging: either both decode cleanly or neither side mutates
   const handleLoadPairFiles = useCallback(async (beforeFile: File, afterFile: File) => {
-    setError(null)
+    const revision = beginImageLoad()
     try {
       const [loadedBefore, loadedAfter] = await loadImagePair(beforeFile, afterFile)
+      if (revision !== imageLoadRevision.current) return
       setPairBeforeImage(loadedBefore)
       setPairAfterImage(loadedAfter)
       setPairBeforeCta({ ...DEFAULT_UPLOAD_CTA })
@@ -555,12 +647,12 @@ export default function App() {
       setSameFramingConfirmed(false)
       setCompareMode('pair')
     } catch {
-      setError('pairFile')
+      if (revision === imageLoadRevision.current) setError('pairFile')
     }
-  }, [])
+  }, [beginImageLoad])
 
   const handleSelectPairPreset = useCallback((side: PairEditSide, id: string) => {
-    setError(null)
+    beginImageLoad()
     const preset = getPreset(id)
     const rendered = renderPreset(preset.id)
     const nextCta = presetCtaRect(preset)
@@ -573,7 +665,7 @@ export default function App() {
     }
     setSameFramingConfirmed(false)
     setPairEditSide(side)
-  }, [])
+  }, [beginImageLoad])
 
   // Clipboard paste support
   useEffect(() => {
@@ -605,7 +697,7 @@ export default function App() {
   }, [quickOpen, compareMode, pairEditSide, handleFile, handleLoadBeforeFile, handleLoadAfterFile])
 
   const handlePreset = useCallback((id: string) => {
-    setError(null)
+    beginImageLoad()
     const preset = getPreset(id)
     setImage(renderPreset(preset.id))
     setCta(presetCtaRect(preset))
@@ -614,21 +706,22 @@ export default function App() {
     if (compareMode === 'pair') {
       setCompareMode('patches')
     }
-  }, [compareMode])
+  }, [compareMode, beginImageLoad])
 
   const handleCompareModeChange = useCallback((nextMode: ComparisonMode) => {
-    setError(null)
+    beginImageLoad()
     if (nextMode !== 'patches') {
       setMode('cta')
     }
     setCompareMode(nextMode)
-  }, [])
+  }, [beginImageLoad])
 
   /**
    * Apply a replay-verified Decision Report: the imported configuration is
    * restored and the freshly recomputed results replace the settled snapshot.
    */
   const handleRestoreReport = useCallback((payload: DecisionReportRestorePayload) => {
+    beginImageLoad()
     const { report, beforeImage, afterImage, results } = payload
     const nextMode = report.comparison.mode
     const nextStress = report.comparison.stress === 'glare'
@@ -651,7 +744,7 @@ export default function App() {
       report.view.showFixations[1],
       report.view.showFixations[2],
     ])
-    if (report.view.mode !== 'side-by-side') setViewMode(report.view.mode)
+    setViewMode(report.view.mode)
 
     if (nextMode === 'pair') {
       setPairBeforeImage(beforeImage)
@@ -664,20 +757,19 @@ export default function App() {
       setPatches(nextMode === 'patches' ? nextPatches : [])
     }
 
-    setSettled({
-      revision: -1,
-      inputKey: buildInputKey({
-        compareMode: nextMode,
-        before: beforeImage,
-        after: nextMode === 'pair' ? afterImage : beforeImage,
-        beforeCta: restoredBeforeCta,
-        afterCta: effectiveAfterCta,
-        patches: nextMode === 'patches' ? nextPatches : [],
-        stress: nextStress,
-      }),
-      results,
+    const restoredInputKey = buildInputKey({
+      compareMode: nextMode,
+      before: beforeImage,
+      after: nextMode === 'pair' ? afterImage : beforeImage,
+      beforeCta: restoredBeforeCta,
+      afterCta: effectiveAfterCta,
+      patches: nextMode === 'patches' ? nextPatches : [],
+      stress: nextStress,
     })
-  }, [])
+    const fixture = getVerificationPreset(report.comparison.fixtureId)
+    setVerification(fixture ? { id: fixture.id, inputKey: restoredInputKey } : null)
+    setSettled({ revision: -1, inputKey: restoredInputKey, results })
+  }, [beginImageLoad])
 
   const handleAddPatch = useCallback((kind: PatchKind, rect: NormRect) => {
     setPatches((prev) => [
@@ -809,6 +901,15 @@ export default function App() {
             {tab === 'predict' && (
               <div id="panel-predict" role="tabpanel" aria-labelledby="tab-predict" className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
                 <section aria-label={copy.predict.canvasSection} className="min-w-0 space-y-3">
+                  <VerificationPresets
+                    copy={copy.predict.verification}
+                    selected={selectedPreset}
+                    loading={loadingPreset}
+                    checks={isPending ? null : fixtureChecks}
+                    analysisFailed={error === 'analysisImage' || error === 'worker'}
+                    onSelect={(id) => void handleVerificationPreset(id)}
+                  />
+
                   <ComparisonPanel
                     copy={copy.predict}
                     compareMode={compareMode}
@@ -845,6 +946,14 @@ export default function App() {
                     results={currentResults}
                     metrics={comparisonMetrics}
                     pending={isPending}
+                  />
+
+                  <FactorBreakdown
+                    copy={copy.predict.factors}
+                    beforeLabel={copy.predict.stage.before}
+                    afterLabel={copy.predict.stage.after}
+                    results={isPending ? null : currentResults}
+                    fixedCell={comparisonMetrics?.fixedThiefCell ?? null}
                   />
 
                   <DecisionReportExport
