@@ -208,7 +208,7 @@ const en = {
     },
     report: {
       title: 'Decision Report export',
-      intro: 'Export the settled comparison revision as an auditable Markdown report, a schema-v1 JSON snapshot and a 1200x675 PNG summary card. Everything is generated locally in this browser tab.',
+      intro: 'Export the settled comparison revision as an auditable Markdown report, a schema-v1 JSON snapshot and a 1200x675 PNG summary card. This adds a new file kind alongside the existing Blink Test / Quick Test JSON export, which is unchanged. Everything is generated locally in this browser tab.',
       downloadsLabel: 'Downloads',
       downloadMd: 'Download Markdown (.md)',
       downloadJson: 'Download JSON (.json)',
@@ -513,7 +513,7 @@ export const strings: Record<'en' | 'ja', typeof en> = {
       },
       report: {
         title: '判断レポートの書き出し',
-        intro: '確定した比較リビジョンを、監査可能なMarkdownレポート・スキーマv1のJSONスナップショット・1200x675のPNGサマリーカードとして書き出します。すべてこのブラウザ内で生成されます。',
+        intro: '確定した比較リビジョンを、監査可能なMarkdownレポート・スキーマv1のJSONスナップショット・1200x675のPNGサマリーカードとして書き出します。既存のBlink Test／クイックテストのJSON書き出しは変更せず、新しいファイル形式として追加します。すべてこのブラウザ内で生成されます。',
         downloadsLabel: 'ダウンロード',
         downloadMd: 'Markdown (.md) をダウンロード',
         downloadJson: 'JSON (.json) をダウンロード',
