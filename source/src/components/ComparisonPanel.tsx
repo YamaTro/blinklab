@@ -6,6 +6,7 @@ import {
   type ComparisonViewMode,
   type FramingCheckResult,
 } from '../engine/comparison'
+import type { HeatPalette } from '../engine/heatmap'
 import type { NormRect, Patch, PatchKind, ThiefInfo } from '../engine/saliency'
 import type { LoadedImage } from '../imageUtils'
 import { PRESETS } from '../presets/presets'
@@ -50,6 +51,7 @@ interface ComparisonPanelProps {
   results: AnalysisResults | null
   metrics: ComparisonMetrics | null
   pending: boolean
+  palette?: HeatPalette
 }
 
 const COMPARE_MODES: readonly ComparisonMode[] = ['patches', 'pair', 'models']
@@ -125,6 +127,7 @@ export default function ComparisonPanel(props: ComparisonPanelProps) {
     results,
     metrics,
     pending,
+    palette = 'cividis',
   } = props
 
   const c = copy.compare
@@ -522,6 +525,8 @@ export default function ComparisonPanel(props: ComparisonPanelProps) {
                   splitPos={splitPos}
                   onSplitPosChange={onSplitPosChange}
                   canvasLabel={`${c.paneBefore[compareMode]} — ${copy.stage.image}`}
+                  resultsSummaryId="compare-results-summary"
+                  palette={palette}
                   onFileDrop={compareMode === 'pair' ? onLoadBeforeFile : onSingleFileDrop}
                   onPairFilesDrop={compareMode === 'pair' ? onLoadPairFiles : undefined}
                   busy={pending}
@@ -558,6 +563,8 @@ export default function ComparisonPanel(props: ComparisonPanelProps) {
                   splitPos={splitPos}
                   onSplitPosChange={onSplitPosChange}
                   canvasLabel={`${c.paneAfter[compareMode]} — ${copy.stage.image}`}
+                  resultsSummaryId="compare-results-summary"
+                  palette={palette}
                   onFileDrop={compareMode === 'pair' ? onLoadAfterFile : onSingleFileDrop}
                   onPairFilesDrop={compareMode === 'pair' ? onLoadPairFiles : undefined}
                   busy={pending}
@@ -589,6 +596,8 @@ export default function ComparisonPanel(props: ComparisonPanelProps) {
                 onSplitPosChange={onSplitPosChange}
                 curtainLabels={c.curtainSides[compareMode]}
                 canvasLabel={`${c.views[effectiveView]} — ${copy.stage.image}`}
+                resultsSummaryId="compare-results-summary"
+                palette={palette}
                 onFileDrop={compareMode === 'pair' ? onLoadAfterFile : onSingleFileDrop}
                 onPairFilesDrop={compareMode === 'pair' ? onLoadPairFiles : undefined}
                 busy={pending}
@@ -614,7 +623,7 @@ export default function ComparisonPanel(props: ComparisonPanelProps) {
                     aria-label={c.curtainLabel}
                     aria-valuetext={c.curtainValue(curtainPct)}
                     onChange={(e) => onSplitPosChange(Number(e.target.value) / 100)}
-                    className="mt-1.5 w-full accent-accent"
+                    className="mt-1.5 min-h-11 w-full touch-pan-y accent-accent"
                   />
                 </div>
               )}
@@ -658,6 +667,7 @@ export default function ComparisonPanel(props: ComparisonPanelProps) {
 
       {/* Quantitative Before / After / Delta table & Predicted-fixation changes */}
       <section
+        id="compare-results-summary"
         aria-labelledby="compare-delta-heading"
         className="rounded-2xl border border-edge bg-panel/60 p-3 sm:p-4"
       >
@@ -677,7 +687,7 @@ export default function ComparisonPanel(props: ComparisonPanelProps) {
           </p>
         ) : (
           <div className="mt-3 space-y-4">
-            <div className="overflow-x-auto rounded-xl border border-edge bg-ink/45">
+            <div role="region" aria-labelledby="compare-delta-heading" tabIndex={0} className="overflow-x-auto rounded-xl border border-edge bg-ink/45">
               <table
                 aria-labelledby="compare-delta-heading"
                 className="w-full min-w-[32rem] text-left text-xs tabular-nums [&_td]:px-3 [&_td]:py-2.5 [&_th]:px-3 [&_th]:py-2.5"
@@ -803,7 +813,7 @@ export default function ComparisonPanel(props: ComparisonPanelProps) {
               <h4 id="compare-fixations-heading" className="text-xs font-bold uppercase tracking-wide text-slate-300">
                 {c.fixations.heading}
               </h4>
-              <div className="overflow-x-auto rounded-xl border border-edge bg-ink/45">
+              <div role="region" aria-labelledby="compare-fixations-heading" tabIndex={0} className="overflow-x-auto rounded-xl border border-edge bg-ink/45">
                 <table
                   aria-labelledby="compare-fixations-heading"
                   className="w-full min-w-[30rem] text-left text-xs tabular-nums [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2"

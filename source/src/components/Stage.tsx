@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { computeDifferenceMap } from '../engine/comparison'
-import { differenceColor, heatColor } from '../engine/heatmap'
+import { differenceColor, heatColor, type HeatPalette } from '../engine/heatmap'
 import type { NormRect, Patch, PatchKind, SaliencyResult } from '../engine/saliency'
 import type { LoadedImage } from '../imageUtils'
 import type { Copy } from '../strings'
@@ -41,22 +41,26 @@ interface StageProps {
   onSplitPosChange: (value: number) => void
   curtainLabels?: [string, string]
   canvasLabel?: string
+  /** id of the semantic metric / scanpath text the canvas is described by */
+  resultsSummaryId?: string
+  /** UI palette key for the heatmap ramp */
+  palette?: HeatPalette
   onFileDrop: (file: File) => void
   onPairFilesDrop?: (beforeFile: File, afterFile: File) => void
   busy: boolean
 }
 
-type DragState =
-  | { kind: 'none' }
+type DragState = { pointerId: number } & (
   | { kind: 'move-cta'; startX: number; startY: number; orig: NormRect }
   | { kind: 'resize-cta'; corner: 'tl' | 'tr' | 'bl' | 'br'; orig: NormRect }
   | { kind: 'draw'; startX: number; startY: number; patchKind: PatchKind }
   | { kind: 'split' }
+)
 
 const HANDLE_PX = 9
 const MIN_SIZE = 0.012
 
-function clampRect(rect: NormRect): NormRect {
+export function clampEditableRect(rect: NormRect): NormRect {
   const w = Math.max(MIN_SIZE, Math.min(1, rect.w))
   const h = Math.max(MIN_SIZE, Math.min(1, rect.h))
   return {
@@ -102,6 +106,8 @@ export default function Stage(props: StageProps) {
     onSplitPosChange,
     curtainLabels,
     canvasLabel,
+    resultsSummaryId,
+    palette = 'cividis',
     onFileDrop,
     onPairFilesDrop,
     busy,
@@ -110,13 +116,15 @@ export default function Stage(props: StageProps) {
   const effectiveRenderMode: StageRenderMode = renderMode ?? (split ? 'curtain' : 'single')
   const effectiveToolMode: InteractionMode =
     !allowPatchDraw && (mode === 'dim' || mode === 'boost') ? 'cta' : mode
+  const drawingPatch = effectiveToolMode === 'dim' || effectiveToolMode === 'boost'
 
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [box, setBox] = useState({ w: 720, h: 450 })
-  const dragRef = useRef<DragState>({ kind: 'none' })
+  const dragRef = useRef<DragState | null>(null)
   const [draft, setDraft] = useState<NormRect | null>(null)
-  const heatCache = useRef(new WeakMap<object, HTMLCanvasElement>())
+  const [ctaDraft, setCtaDraft] = useState<NormRect | null>(null)
+  const heatCache = useRef(new WeakMap<object, { palette: HeatPalette; canvas: HTMLCanvasElement }>())
   const diffCache = useRef(new WeakMap<object, WeakMap<object, HTMLCanvasElement>>())
 
   // responsive sizing without exceeding narrow mobile viewports (375 px)
@@ -138,7 +146,7 @@ export default function Stage(props: StageProps) {
 
   const heatCanvasFor = useCallback((res: SaliencyResult): HTMLCanvasElement => {
     const cached = heatCache.current.get(res)
-    if (cached) return cached
+    if (cached && cached.palette === palette) return cached.canvas
     const canvas = document.createElement('canvas')
     canvas.width = res.mapWidth
     canvas.height = res.mapHeight
@@ -147,7 +155,7 @@ export default function Stage(props: StageProps) {
       const data = ctx.createImageData(res.mapWidth, res.mapHeight)
       for (let i = 0; i < res.mapWidth * res.mapHeight; i++) {
         const t = res.heatmap[i]
-        const c = heatColor(t)
+        const c = heatColor(t, palette)
         data.data[i * 4] = c.r
         data.data[i * 4 + 1] = c.g
         data.data[i * 4 + 2] = c.b
@@ -155,9 +163,9 @@ export default function Stage(props: StageProps) {
       }
       ctx.putImageData(data, 0, 0)
     }
-    heatCache.current.set(res, canvas)
+    heatCache.current.set(res, { palette, canvas })
     return canvas
-  }, [])
+  }, [palette])
 
   const diffCanvasFor = useCallback(
     (beforeRes: SaliencyResult, afterRes: SaliencyResult): HTMLCanvasElement | null => {
@@ -242,10 +250,15 @@ export default function Stage(props: StageProps) {
         }
         ctx.beginPath()
         ctx.arc(x, y, 14, 0, Math.PI * 2)
-        ctx.fillStyle = 'rgba(7,17,31,0.92)'
+        // Opaque node fill plus a white/dark double edge so the number stays
+        // legible on every heatmap colour.
+        ctx.fillStyle = '#07111F'
         ctx.fill()
-        ctx.strokeStyle = 'rgba(56,189,248,0.95)'
-        ctx.lineWidth = 2.4
+        ctx.strokeStyle = '#ffffff'
+        ctx.lineWidth = 3.2
+        ctx.stroke()
+        ctx.strokeStyle = '#070b13'
+        ctx.lineWidth = 1.4
         ctx.stroke()
         ctx.fillStyle = '#ffffff'
         ctx.font = '700 14px Inter, system-ui, sans-serif'
@@ -409,13 +422,17 @@ export default function Stage(props: StageProps) {
     }
 
     // active editable goal CTA box
-    if (cta) {
-      const x = cta.x * box.w
-      const y = cta.y * box.h
-      const w = cta.w * box.w
-      const h = cta.h * box.h
+    const displayedCta = ctaDraft ?? cta
+    if (displayedCta) {
+      const x = displayedCta.x * box.w
+      const y = displayedCta.y * box.h
+      const w = displayedCta.w * box.w
+      const h = displayedCta.h * box.h
       ctx.save()
       ctx.setLineDash([8, 5])
+      ctx.lineWidth = 4.5
+      ctx.strokeStyle = '#07111f'
+      ctx.strokeRect(x, y, w, h)
       ctx.lineWidth = 2.5
       ctx.strokeStyle = '#38bdf8'
       ctx.strokeRect(x, y, w, h)
@@ -426,6 +443,10 @@ export default function Stage(props: StageProps) {
       ctx.font = '700 11px Inter, system-ui, sans-serif'
       ctx.textAlign = 'left'
       ctx.textBaseline = 'bottom'
+      ctx.lineWidth = 3
+      ctx.lineJoin = 'round'
+      ctx.strokeStyle = '#07111f'
+      ctx.strokeText(ctaTagLabel ?? copy.goal, x, Math.max(12, y - 4))
       ctx.fillText(ctaTagLabel ?? copy.goal, x, Math.max(12, y - 4))
       const hs = HANDLE_PX
       ctx.fillStyle = '#0b1220'
@@ -471,6 +492,7 @@ export default function Stage(props: StageProps) {
     splitPos,
     curtainLabels,
     draft,
+    ctaDraft,
     busy,
     heatCanvasFor,
     diffCanvasFor,
@@ -483,22 +505,25 @@ export default function Stage(props: StageProps) {
       y: Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height))),
       px: e.clientX - rect.left,
       py: e.clientY - rect.top,
-      rect,
     }
   }
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!image) return
+    if (!image || e.button !== 0 || dragRef.current) return
     const p = pointerNorm(e)
-    e.currentTarget.setPointerCapture(e.pointerId)
+    const pointerId = e.pointerId
+    const startDrag = (drag: DragState) => {
+      e.currentTarget.setPointerCapture(pointerId)
+      dragRef.current = drag
+    }
 
     if (effectiveRenderMode === 'curtain' && Math.abs(p.px - box.w * splitPos) < 18) {
-      dragRef.current = { kind: 'split' }
+      startDrag({ kind: 'split', pointerId })
       return
     }
 
-    if (allowPatchDraw && (effectiveToolMode === 'dim' || effectiveToolMode === 'boost')) {
-      dragRef.current = { kind: 'draw', startX: p.x, startY: p.y, patchKind: effectiveToolMode }
+    if (drawingPatch) {
+      startDrag({ kind: 'draw', pointerId, startX: p.x, startY: p.y, patchKind: effectiveToolMode })
       setDraft({ x: p.x, y: p.y, w: 0, h: 0 })
       return
     }
@@ -512,7 +537,7 @@ export default function Stage(props: StageProps) {
       ]
       for (const c of corners) {
         if (Math.abs(p.px - c.x) <= HANDLE_PX && Math.abs(p.py - c.y) <= HANDLE_PX) {
-          dragRef.current = { kind: 'resize-cta', corner: c.corner, orig: { ...cta } }
+          startDrag({ kind: 'resize-cta', pointerId, corner: c.corner, orig: cta })
           return
         }
       }
@@ -522,25 +547,26 @@ export default function Stage(props: StageProps) {
         p.py >= cta.y * box.h &&
         p.py <= (cta.y + cta.h) * box.h
       if (inside) {
-        dragRef.current = { kind: 'move-cta', startX: p.x, startY: p.y, orig: { ...cta } }
+        startDrag({ kind: 'move-cta', pointerId, startX: p.x, startY: p.y, orig: cta })
       }
     }
   }
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const updatePointerDrag = (e: React.PointerEvent<HTMLCanvasElement>, commit: boolean) => {
     const drag = dragRef.current
-    if (drag.kind === 'none' || !image) return
+    if (!drag || drag.pointerId !== e.pointerId || !image) return
     const p = pointerNorm(e)
+    const updateCta = commit ? onCtaChange : setCtaDraft
 
     if (drag.kind === 'split') {
-      onSplitPosChange(Math.max(0.0, Math.min(1.0, p.x)))
+      if (!commit) onSplitPosChange(p.x)
       return
     }
     if (drag.kind === 'move-cta') {
       const dx = p.x - drag.startX
       const dy = p.y - drag.startY
-      onCtaChange(
-        clampRect({
+      updateCta(
+        clampEditableRect({
           x: drag.orig.x + dx,
           y: drag.orig.y + dy,
           w: drag.orig.w,
@@ -572,26 +598,28 @@ export default function Stage(props: StageProps) {
         r.w = Math.max(MIN_SIZE, p.x - left)
         r.h = Math.max(MIN_SIZE, p.y - top)
       }
-      onCtaChange(clampRect(r))
+      updateCta(clampEditableRect(r))
       return
     }
     if (drag.kind === 'draw') {
-      setDraft(normRect(drag.startX, drag.startY, p.x, p.y))
+      const rect = normRect(drag.startX, drag.startY, p.x, p.y)
+      if (!commit) setDraft(rect)
+      else if (rect.w > MIN_SIZE && rect.h > MIN_SIZE) onAddPatch(drag.patchKind, rect)
     }
   }
 
-  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const clearPointerDrag = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const drag = dragRef.current
-    if (drag.kind === 'draw' && draft) {
-      if (draft.w > 0.012 && draft.h > 0.012) onAddPatch(drag.patchKind, draft)
-    }
-    dragRef.current = { kind: 'none' }
+    if (!drag || drag.pointerId !== e.pointerId) return
+    dragRef.current = null
     setDraft(null)
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId)
-    } catch {
-      /* pointer already released */
-    }
+    setCtaDraft(null)
+  }
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    // With no movement, releasing over a resize handle leaves the goal alone.
+    if (draft || ctaDraft) updatePointerDrag(e, true)
+    clearPointerDrag(e)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
@@ -605,7 +633,7 @@ export default function Stage(props: StageProps) {
     else if (e.key === 'ArrowDown') dy = step
     else return
     e.preventDefault()
-    onCtaChange(clampRect({ x: cta.x + dx, y: cta.y + dy, w: cta.w, h: cta.h }))
+    onCtaChange(clampEditableRect({ x: cta.x + dx, y: cta.y + dy, w: cta.w, h: cta.h }))
   }
 
   const cursor = !image ? 'default' : effectiveToolMode === 'cta' ? 'move' : 'crosshair'
@@ -631,12 +659,14 @@ export default function Stage(props: StageProps) {
         tabIndex={0}
         role="img"
         aria-label={canvasLabel ?? (image ? copy.image : copy.noImage)}
+        aria-describedby={resultsSummaryId}
         style={{ cursor }}
-        className="checker block max-w-full rounded-xl border border-edge bg-ink/60"
+        className={'checker block max-w-full rounded-xl bg-ink/60 ring-1 ring-inset ring-edge ' + (drawingPatch ? 'drag-surface' : 'touch-pan-y')}
         onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
+        onPointerMove={(e) => updatePointerDrag(e, false)}
         onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
+        onPointerCancel={clearPointerDrag}
+        onLostPointerCapture={clearPointerDrag}
         onKeyDown={handleKeyDown}
       />
       {!image && (

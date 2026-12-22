@@ -31,6 +31,7 @@ import {
   type Patch,
   type PatchKind,
 } from './engine/saliency'
+import type { HeatPalette } from './engine/heatmap'
 import type { AnalyzeRequest, AnalyzeResponse } from './engine/worker'
 import {
   cloneCanvas,
@@ -162,6 +163,8 @@ export default function App() {
   const [showFixations, setShowFixations] = useState<boolean[]>([true, true, true])
   const [splitPos, setSplitPos] = useState(0.5)
   const [stress, setStress] = useState(false)
+  // CVD-friendly Cividis is the default heatmap ramp; the original ramp stays selectable.
+  const [palette, setPalette] = useState<HeatPalette>('cividis')
 
   // Settled worker results & revision protection
   const [settled, setSettled] = useState<SettledAnalysis | null>(null)
@@ -177,6 +180,7 @@ export default function App() {
   } | null>(null)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const quickStartRef = useRef<HTMLButtonElement>(null)
   const workerRef = useRef<Worker | null>(null)
   const pending = useRef(new Map<number, (res: AnalyzeResponse) => void>())
   const revisionTracker = useRef(createRevisionTracker())
@@ -377,7 +381,7 @@ export default function App() {
         sameFramingConfirmed,
         autoAlignedPair,
         view: {
-          palette: 'original',
+          palette,
           opacity,
           mode: viewMode,
           curtainPosition: splitPos,
@@ -406,6 +410,7 @@ export default function App() {
     framing.aligned,
     sameFramingConfirmed,
     autoAlignedPair,
+    palette,
     opacity,
     viewMode,
     splitPos,
@@ -737,6 +742,7 @@ export default function App() {
     setCompareMode(nextMode)
     setStress(nextStress)
     setSameFramingConfirmed(report.comparison.aligned)
+    setPalette(report.view.palette)
     setOpacity(report.view.opacity)
     setSplitPos(report.view.curtainPosition)
     setShowFixations([
@@ -770,6 +776,12 @@ export default function App() {
     setVerification(fixture ? { id: fixture.id, inputKey: restoredInputKey } : null)
     setSettled({ revision: -1, inputKey: restoredInputKey, results })
   }, [beginImageLoad])
+
+  // Close the Quick Test overlay and return focus to the button that opened it.
+  const closeQuickTest = useCallback(() => {
+    setQuickOpen(false)
+    window.requestAnimationFrame(() => quickStartRef.current?.focus())
+  }, [])
 
   const handleAddPatch = useCallback((kind: PatchKind, rect: NormRect) => {
     setPatches((prev) => [
@@ -840,7 +852,7 @@ export default function App() {
 
       {quickOpen ? (
         <main className="mx-auto w-full max-w-[1400px] px-4 py-4">
-          <QuickTest copy={copy} onExit={() => setQuickOpen(false)} />
+          <QuickTest copy={copy} onExit={closeQuickTest} />
         </main>
       ) : (
         <>
@@ -848,6 +860,7 @@ export default function App() {
             <section aria-label={copy.quick.title} className="flex flex-col items-start gap-3 rounded-2xl border border-accent/30 bg-panel px-4 py-4 sm:flex-row sm:items-center sm:px-5">
               <button
                 type="button"
+                ref={quickStartRef}
                 onClick={() => setQuickOpen(true)}
                 className="min-h-14 w-full rounded-lg bg-accent px-6 py-3.5 text-lg font-bold text-ink hover:bg-sky-300 sm:w-auto"
               >
@@ -898,9 +911,22 @@ export default function App() {
               </div>
             )}
 
-            {tab === 'predict' && (
-              <div id="panel-predict" role="tabpanel" aria-labelledby="tab-predict" className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+            <div
+              id="panel-predict"
+              role="tabpanel"
+              aria-labelledby="tab-predict"
+              hidden={tab !== 'predict'}
+              className={tab === 'predict' ? 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]' : undefined}
+            >
+              {tab === 'predict' && (
+              <>
                 <section aria-label={copy.predict.canvasSection} className="min-w-0 space-y-3">
+                  <p role="status" className="sr-only">
+                    {currentResults
+                      ? copy.predict.status.settled(currentResults.after.ctaShare.toFixed(2))
+                      : ''}
+                  </p>
+
                   <VerificationPresets
                     copy={copy.predict.verification}
                     selected={selectedPreset}
@@ -946,6 +972,7 @@ export default function App() {
                     results={currentResults}
                     metrics={comparisonMetrics}
                     pending={isPending}
+                    palette={palette}
                   />
 
                   <FactorBreakdown
@@ -973,7 +1000,7 @@ export default function App() {
 
                 <aside
                   aria-label={copy.predict.controlsSection}
-                  className="min-w-0 rounded-2xl border border-edge bg-panel/60 lg:sticky lg:top-4 lg:h-[calc(100vh-13rem)] lg:min-h-[420px] lg:overflow-hidden"
+                  className="min-w-0 rounded-2xl border border-edge bg-panel/60 lg:sticky lg:top-4 lg:max-h-[calc(100vh-4rem)] lg:self-start lg:overflow-y-auto"
                 >
                   <ControlPanel
                     copy={copy.predict}
@@ -983,10 +1010,15 @@ export default function App() {
                     results={currentResults}
                     cta={cta}
                     ctaLabel={ctaLabel}
+                    onCtaChange={setCta}
                     pairBeforeCta={pairBeforeCta}
                     pairAfterCta={pairAfterCta}
+                    onPairBeforeCtaChange={setPairBeforeCta}
+                    onPairAfterCtaChange={setPairAfterCta}
                     onResetPairBeforeCta={handleResetPairBeforeCta}
                     onResetPairAfterCta={handleResetPairAfterCta}
+                    palette={palette}
+                    onPaletteChange={setPalette}
                     presetId={presetId}
                     onPresetChange={handlePreset}
                     onUploadClick={() => fileInputRef.current?.click()}
@@ -1000,6 +1032,7 @@ export default function App() {
                     mode={mode}
                     onModeChange={setMode}
                     patches={patches}
+                    onAddPatch={handleAddPatch}
                     onRemovePatch={(id) => setPatches((prev) => prev.filter((p) => p.id !== id))}
                     onClearPatches={() => setPatches([])}
                     stress={stress}
@@ -1009,22 +1042,23 @@ export default function App() {
                     busy={isPending}
                   />
                 </aside>
-              </div>
-            )}
+              </>
+              )}
+            </div>
 
-            {tab === 'blink' && (
-              <div id="panel-blink" role="tabpanel" aria-labelledby="tab-blink">
+            <div id="panel-blink" role="tabpanel" aria-labelledby="tab-blink" hidden={tab !== 'blink'}>
+              {tab === 'blink' && (
                 <BlinkRound key={image.id} image={image} copy={copy} />
-              </div>
-            )}
+              )}
+            </div>
 
-            {tab === 'lab' && (
-              <div id="panel-lab" role="tabpanel" aria-labelledby="tab-lab">
+            <div id="panel-lab" role="tabpanel" aria-labelledby="tab-lab" hidden={tab !== 'lab'}>
+              {tab === 'lab' && (
                 <Suspense fallback={<p role="status" className="text-sm text-slate-300">{copy.lab.loading}</p>}>
                   <IterationLabTab copy={copy} />
                 </Suspense>
-              </div>
-            )}
+              )}
+            </div>
           </main>
           <footer className="mx-auto w-full max-w-[1400px] border-t border-edge px-4 py-4 text-xs text-slate-400">
             {copy.footer}

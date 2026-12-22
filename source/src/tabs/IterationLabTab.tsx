@@ -17,7 +17,7 @@ function ScorePair({ v1, v2, n }: { v1: number; v2: number; n: number }) {
   return (
     <div className="flex flex-wrap items-baseline gap-x-1.5 tabular-nums">
       <span className="whitespace-nowrap text-amber-200">{v1}/{n} ({rate(v1, n)})</span>
-      <span aria-hidden="true" className="text-slate-500">→</span>
+      <span aria-hidden="true" className="text-slate-400">→</span>
       <span className="whitespace-nowrap text-sky-200">{v2}/{n} ({rate(v2, n)})</span>
     </div>
   )
@@ -113,7 +113,7 @@ function FixedReplayTable() {
         The Wilson {percent.format(confidenceLevel)} intervals describe record-level rates.
         Multiple clicks share screens, which limits inference from these intervals.
       </p>
-      <div className={`overflow-hidden ${tableFrame}`}>
+      <div role="region" aria-labelledby="fixed-replay-title" tabIndex={0} className={`overflow-x-auto ${tableFrame}`}>
         <table aria-labelledby="fixed-replay-title" className={tableClass}>
           <thead className={tableHead}>
             <tr>
@@ -160,7 +160,7 @@ function GroupedProcedure() {
         click from its held-out screen. All {screens} screens informed candidate design, so independent
         validation would require new screens.
       </p>
-      <div className={`overflow-hidden ${tableFrame}`}>
+      <div role="region" aria-labelledby="grouped-title" tabIndex={0} className={`overflow-x-auto ${tableFrame}`}>
         <table aria-labelledby="grouped-title" className={tableClass}>
           <thead className={tableHead}>
             <tr>
@@ -202,7 +202,7 @@ function TrackBTable() {
         Track B has {trackBHumanLabels} human labels for clicks or eye movements. Verification presets are a subset
         of the directional pairs.
       </p>
-      <div className={`overflow-hidden ${tableFrame}`}>
+      <div role="region" aria-labelledby="track-b-title" tabIndex={0} className={`overflow-x-auto ${tableFrame}`}>
         <table aria-labelledby="track-b-title" className={tableClass}>
           <thead className={tableHead}>
             <tr>

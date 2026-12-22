@@ -99,11 +99,11 @@ export default function QuickTest({ copy, onExit }: { copy: Copy; onExit: () => 
             <p className="mt-1 text-sm text-slate-300">{copy.quick.share}</p>
           </div>
           <ResultExport json={JSON.stringify(records, null, 2)} filename="blinklab-test-results.json" copy={copy} all />
-          <button type="button" onClick={onExit} className="min-h-12 rounded-lg px-2 text-sm font-semibold text-slate-300 hover:text-white">
-            {copy.quick.home}
-          </button>
         </div>
       )}
+      <button type="button" onClick={onExit} className="mt-3 min-h-12 rounded-lg px-2 text-sm font-semibold text-slate-300 hover:text-white">
+        {copy.quick.home}
+      </button>
     </section>
   )
 }

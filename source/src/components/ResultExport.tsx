@@ -64,10 +64,10 @@ export default function ResultExport({ json, filename, copy, all, onRestart }: R
           value={json}
           rows={10}
           spellCheck={false}
-          className="block w-full rounded-lg border border-edge bg-ink p-3 font-mono text-sm text-slate-200"
+          className="block max-h-80 w-full overflow-auto rounded-lg border border-edge bg-ink p-3 font-mono text-sm text-slate-200"
         />
       ) : (
-        <pre className="overflow-x-auto rounded-lg border border-edge bg-ink p-3 text-xs text-slate-200">
+        <pre tabIndex={0} aria-label={copy.blink.json} className="max-h-80 overflow-auto rounded-lg border border-edge bg-ink p-3 text-xs text-slate-200">
           {json}
         </pre>
       )}

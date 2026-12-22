@@ -25,11 +25,15 @@ const EXPOSURE_MS = 5000
 export default function BlinkRound({ image, copy, quick }: BlinkRoundProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fieldRef = useRef<HTMLTextAreaElement>(null)
+  const probeHintRef = useRef<HTMLParagraphElement>(null)
   const hintId = useId()
   const [step, setStep] = useState<Step>(quick ? 'exposing' : 'idle')
   const [remaining, setRemaining] = useState(EXPOSURE_MS / 1000)
   const [sentence, setSentence] = useState('')
   const [record, setRecord] = useState<BlinkRecord | null>(null)
+  const [probeX, setProbeX] = useState(50)
+  const [probeY, setProbeY] = useState(50)
+  const [showProbePoint, setShowProbePoint] = useState(false)
   const [showHint, setShowHint] = useState(false)
   const exposeStart = useRef(0)
   const blurred = step === 'probe'
@@ -75,28 +79,41 @@ export default function BlinkRound({ image, copy, quick }: BlinkRoundProps) {
     }
   }, [step])
 
+  useLayoutEffect(() => {
+    if (step === 'probe') probeHintRef.current?.focus({ preventScroll: true })
+    if (step === 'sentence') fieldRef.current?.focus()
+  }, [step])
+
   const start = () => {
     setSentence('')
     setRecord(null)
+    setProbeX(50)
+    setProbeY(50)
+    setShowProbePoint(false)
     setRemaining(EXPOSURE_MS / 1000)
     setStep('exposing')
   }
 
-  const handleCanvasClick = (event: React.MouseEvent<HTMLCanvasElement>) => {
-    if (step !== 'probe' || !image) return
-    const rect = event.currentTarget.getBoundingClientRect()
-    const nx = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width))
-    const ny = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height))
+  const recordProbe = (nx: number, ny: number) => {
+    if (!image) return
     const secondsToClick = (performance.now() - exposeStart.current) / 1000
     setRecord({
       imageId: image.id,
-      clickX: Math.round(nx * image.width),
-      clickY: Math.round(ny * image.height),
+      clickX: Math.round(Math.max(0, Math.min(1, nx)) * image.width),
+      clickY: Math.round(Math.max(0, Math.min(1, ny)) * image.height),
       secondsToClick: Number(secondsToClick.toFixed(2)),
       sentence: '',
       timestamp: new Date().toISOString(),
     })
     setStep('sentence')
+  }
+
+  const handleCanvasClick = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    if (step !== 'probe' || !image) return
+    const rect = event.currentTarget.getBoundingClientRect()
+    const nx = (event.clientX - rect.left) / rect.width
+    const ny = (event.clientY - rect.top) / rect.height
+    recordProbe(nx, ny)
   }
 
   const saveSentence = (event: React.FormEvent<HTMLFormElement>) => {
@@ -141,7 +158,12 @@ export default function BlinkRound({ image, copy, quick }: BlinkRoundProps) {
       )}
 
       {showCanvas && (
-        <div className={(step === 'idle' || step === 'done' || step === 'sentence' ? 'mt-4 ' : '') + 'overflow-hidden rounded-xl bg-ink ring-1 ring-edge'}>
+        <div
+          className={'relative mx-auto w-full overflow-hidden rounded-xl bg-ink ring-1 ring-edge ' +
+            (quick ? 'blink-quick-canvas ' : '') +
+            (step === 'idle' || step === 'done' || step === 'sentence' ? 'mt-4' : '')}
+          style={quick && image ? { '--screen-aspect': image.width / image.height } as React.CSSProperties : undefined}
+        >
           <canvas
             ref={canvasRef}
             width={image?.width}
@@ -149,10 +171,67 @@ export default function BlinkRound({ image, copy, quick }: BlinkRoundProps) {
             onClick={handleCanvasClick}
             role="img"
             aria-label={blurred ? copy.blink.probeImage : image ? copy.blink.exposureImage : copy.predict.stage.noImage}
-            className={'mx-auto block h-auto w-full ' + (quick ? 'blink-quick-canvas ' : '') + (blurred ? 'cursor-crosshair' : '')}
-            style={quick && image ? { '--screen-aspect': image.width / image.height } as React.CSSProperties : undefined}
+            className={'block h-auto w-full ' + (blurred ? 'cursor-crosshair' : '')}
           />
+          {blurred && showProbePoint && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute z-10 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white ring-2 ring-ink"
+              style={{ left: Math.min(98, Math.max(2, probeX)) + '%', top: Math.min(98, Math.max(2, probeY)) + '%' }}
+            />
+          )}
         </div>
+      )}
+
+      {step === 'probe' && image && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            recordProbe(probeX / 100, probeY / 100)
+          }}
+          className="mt-3 space-y-2 rounded-xl border border-edge bg-ink/60 p-3"
+        >
+          <p ref={probeHintRef} tabIndex={-1} className="text-xs font-semibold text-slate-200">{copy.blink.probeTitle}</p>
+          <p id={hintId} className="text-[11px] text-slate-300">{copy.blink.probeHint}</p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <label className="text-[11px] text-slate-300">
+              {copy.blink.probeX} (%)
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={probeX}
+                onFocus={() => setShowProbePoint(true)}
+                onChange={(event) => setProbeX(Number(event.target.value))}
+                aria-valuetext={probeX + '%'}
+                aria-describedby={hintId}
+                className="mt-1 min-h-11 w-full accent-accent"
+              />
+            </label>
+            <label className="text-[11px] text-slate-300">
+              {copy.blink.probeY} (%)
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={probeY}
+                onFocus={() => setShowProbePoint(true)}
+                onChange={(event) => setProbeY(Number(event.target.value))}
+                aria-valuetext={probeY + '%'}
+                aria-describedby={hintId}
+                className="mt-1 min-h-11 w-full accent-accent"
+              />
+            </label>
+          </div>
+          <button
+            type="submit"
+            className="min-h-12 w-full rounded-lg bg-accent px-5 py-2 font-bold text-ink hover:bg-sky-300 sm:w-auto"
+          >
+            {copy.blink.probeSubmit}
+          </button>
+        </form>
       )}
 
       {step === 'idle' && (
@@ -160,7 +239,7 @@ export default function BlinkRound({ image, copy, quick }: BlinkRoundProps) {
           type="button"
           onClick={start}
           disabled={!image}
-          className="mt-4 rounded-lg bg-accent px-4 py-2 text-sm font-bold text-ink disabled:cursor-not-allowed disabled:opacity-40"
+          className="mt-4 min-h-11 rounded-lg bg-accent px-4 py-2 text-sm font-bold text-ink disabled:cursor-not-allowed disabled:opacity-40"
         >
           {image ? copy.blink.start : copy.blink.noScreen}
         </button>

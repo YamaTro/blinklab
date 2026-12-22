@@ -361,24 +361,24 @@ export default function DecisionReportExport({
       {report ? (
         <dl className="grid gap-1 rounded-lg border border-edge bg-ink/60 p-3 text-xs text-slate-300 sm:grid-cols-2">
           <div className="flex gap-2">
-            <dt className="text-slate-500">Engine</dt>
+            <dt className="text-slate-400">Engine</dt>
             <dd className="font-mono">
               {report.engine.revision} · {report.engine.modelId} · {report.engine.analysisBox}px
             </dd>
           </div>
           <div className="flex gap-2">
-            <dt className="text-slate-500">Mode</dt>
+            <dt className="text-slate-400">Mode</dt>
             <dd className="font-mono">
               {report.comparison.mode}
               {report.comparison.fixtureId ? ' · ' + report.comparison.fixtureId : ''}
             </dd>
           </div>
           <div className="flex gap-2">
-            <dt className="text-slate-500">Before SHA-256</dt>
+            <dt className="text-slate-400">Before SHA-256</dt>
             <dd className="font-mono">{report.comparison.before.analysisInputDigest.slice(0, 16)}</dd>
           </div>
           <div className="flex gap-2">
-            <dt className="text-slate-500">After SHA-256</dt>
+            <dt className="text-slate-400">After SHA-256</dt>
             <dd className="font-mono">{report.comparison.after.analysisInputDigest.slice(0, 16)}</dd>
           </div>
         </dl>
@@ -387,14 +387,14 @@ export default function DecisionReportExport({
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
           {copy.downloadsLabel}
         </span>
         <button
           type="button"
           onClick={downloadMarkdown}
           disabled={disabled}
-          className="rounded-lg border border-edge bg-white/5 px-4 py-2 text-sm font-semibold text-white hover:border-accent disabled:cursor-not-allowed disabled:opacity-40"
+          className="min-h-11 rounded-lg border border-edge bg-white/5 px-4 py-2 text-sm font-semibold text-white hover:border-accent disabled:cursor-not-allowed disabled:opacity-40"
         >
           {copy.downloadMd}
         </button>
@@ -402,7 +402,7 @@ export default function DecisionReportExport({
           type="button"
           onClick={downloadJson}
           disabled={disabled}
-          className="rounded-lg border border-edge bg-white/5 px-4 py-2 text-sm font-semibold text-white hover:border-accent disabled:cursor-not-allowed disabled:opacity-40"
+          className="min-h-11 rounded-lg border border-edge bg-white/5 px-4 py-2 text-sm font-semibold text-white hover:border-accent disabled:cursor-not-allowed disabled:opacity-40"
         >
           {copy.downloadJson}
         </button>
@@ -410,7 +410,7 @@ export default function DecisionReportExport({
           type="button"
           onClick={() => void downloadPng()}
           disabled={disabled}
-          className="rounded-lg border border-edge bg-white/5 px-4 py-2 text-sm font-semibold text-white hover:border-accent disabled:cursor-not-allowed disabled:opacity-40"
+          className="min-h-11 rounded-lg border border-edge bg-white/5 px-4 py-2 text-sm font-semibold text-white hover:border-accent disabled:cursor-not-allowed disabled:opacity-40"
         >
           {copy.downloadPng}
         </button>
@@ -425,13 +425,13 @@ export default function DecisionReportExport({
         />
         <span>
           {copy.includeScreenshots}
-          <span className="block text-xs text-slate-500">{copy.includeScreenshotsHint}</span>
+          <span className="block text-xs text-slate-400">{copy.includeScreenshotsHint}</span>
         </span>
       </label>
 
       <div>
         <h3 className="text-sm font-bold text-slate-200">{copy.previewLabel}</h3>
-        <p className="mb-2 text-xs text-slate-500">{copy.previewHint}</p>
+        <p className="mb-2 text-xs text-slate-400">{copy.previewHint}</p>
         {report ? (
           <canvas
             ref={cardRef}
@@ -441,7 +441,7 @@ export default function DecisionReportExport({
             className="block h-auto w-full rounded-lg border border-edge"
           />
         ) : (
-          <div className="flex h-40 items-center justify-center rounded-lg border border-dashed border-edge text-xs text-slate-500">
+          <div className="flex h-40 items-center justify-center rounded-lg border border-dashed border-edge text-xs text-slate-400">
             {copy.noReport}
           </div>
         )}
@@ -473,7 +473,7 @@ export default function DecisionReportExport({
               return (
                 <div key={slot.digest} className="rounded-lg border border-edge bg-ink/60 p-3">
                   <p className="text-sm font-semibold text-slate-200">{copy.assetSlot(label)}</p>
-                  <p className="mb-2 break-all font-mono text-[11px] text-slate-500">
+                  <p className="mb-2 break-all font-mono text-[11px] text-slate-400">
                     {slot.digest}
                   </p>
                   <input
