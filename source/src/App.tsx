@@ -2,8 +2,16 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import BlinkRound from './components/BlinkRound'
 import ComparisonPanel, { type PairEditSide } from './components/ComparisonPanel'
 import ControlPanel from './components/ControlPanel'
+import DecisionReportExport, {
+  type DecisionReportRestorePayload,
+} from './components/DecisionReportExport'
 import QuickTest from './components/QuickTest'
 import type { AnalysisResults, InteractionMode } from './components/Stage'
+import {
+  buildDecisionReport,
+  computeAnalysisInputDigest,
+  type DecisionReportV1,
+} from './data/decisionReport'
 import { studyModels } from './data/iterationEvidence'
 import { ANALYSIS_BOX } from './engine/analysis'
 import {
@@ -26,6 +34,7 @@ import {
   cloneCanvas,
   loadImageFile,
   loadImagePair,
+  readAnalysisEngineImage,
   readAnalysisPixels,
   renderPreset,
   type LoadedImage,
@@ -47,6 +56,31 @@ function defaultCtaForImage(img: LoadedImage): NormRect {
     return presetCtaRect(getPreset(img.id))
   }
   return { ...DEFAULT_UPLOAD_CTA }
+}
+
+/**
+ * Synchronous revision key for the active comparison inputs. Kept as a pure
+ * helper so the Decision Report restore path can compute the exact key of
+ * the state it is about to apply.
+ */
+function buildInputKey(input: {
+  compareMode: ComparisonMode
+  before: LoadedImage
+  after: LoadedImage
+  beforeCta: NormRect
+  afterCta: NormRect
+  patches: readonly Patch[]
+  stress: boolean
+}): string {
+  return JSON.stringify({
+    compareMode: input.compareMode,
+    beforeToken: input.before.token ?? input.before.id,
+    afterToken: input.after.token ?? input.after.id,
+    beforeCta: input.beforeCta,
+    afterCta: input.afterCta,
+    patches: input.patches,
+    stress: input.stress,
+  })
 }
 
 function toDisplayBaseCanvas(img: LoadedImage): HTMLCanvasElement {
@@ -122,6 +156,13 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<keyof typeof copy.errors | null>(null)
 
+  // SHA-256 analysis input digests for the Decision Report, computed over the
+  // exact working RGBA buffers the worker scored (before stress and patches)
+  const [analysisDigests, setAnalysisDigests] = useState<{
+    before: string
+    after: string
+  } | null>(null)
+
   const fileInputRef = useRef<HTMLInputElement>(null)
   const workerRef = useRef<Worker | null>(null)
   const pending = useRef(new Map<number, (res: AnalyzeResponse) => void>())
@@ -175,10 +216,10 @@ export default function App() {
   // Synchronous input revision key prevents even a 1-frame stale heatmap or delta display
   const inputKey = useMemo(
     () =>
-      JSON.stringify({
+      buildInputKey({
         compareMode,
-        beforeToken: activeBeforeImage.token ?? activeBeforeImage.id,
-        afterToken: activeAfterImage.token ?? activeAfterImage.id,
+        before: activeBeforeImage,
+        after: activeAfterImage,
         beforeCta: activeBeforeCta,
         afterCta: activeAfterCta,
         patches: activePatches,
@@ -246,6 +287,97 @@ export default function App() {
       aligned: framing.aligned,
     })
   }, [currentResults, activeBeforeCta, activeAfterCta, framing.aligned])
+
+  // Recompute the SHA-256 analysis input digest for each side of the settled
+  // revision so the exported report can be re-attached and replayed later.
+  useEffect(() => {
+    if (!currentResults) {
+      setAnalysisDigests(null)
+      return
+    }
+    let cancelled = false
+    const run = async () => {
+      const [beforePixels, afterPixels] = await Promise.all([
+        readAnalysisEngineImage(activeBeforeImage),
+        readAnalysisEngineImage(activeAfterImage),
+      ])
+      const [beforeDigest, afterDigest] = await Promise.all([
+        computeAnalysisInputDigest(beforePixels),
+        computeAnalysisInputDigest(afterPixels),
+      ])
+      if (cancelled) return
+      setAnalysisDigests({ before: beforeDigest, after: afterDigest })
+    }
+    void run().catch(() => {
+      if (!cancelled) setAnalysisDigests(null)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [currentResults, activeBeforeImage, activeAfterImage])
+
+  // One resolved comparison revision -> one auditable Decision Report snapshot.
+  const decisionReport = useMemo<DecisionReportV1 | null>(() => {
+    if (!currentResults || !comparisonMetrics || !analysisDigests) return null
+    try {
+      return buildDecisionReport({
+        mode: compareMode,
+        fixtureId: null,
+        modelId: 'v2',
+        beforeImage: {
+          id: activeBeforeImage.id,
+          source: activeBeforeImage.source,
+          width: activeBeforeImage.width,
+          height: activeBeforeImage.height,
+        },
+        afterImage: {
+          id: activeAfterImage.id,
+          source: activeAfterImage.source,
+          width: activeAfterImage.width,
+          height: activeAfterImage.height,
+        },
+        beforeAnalysisDigest: analysisDigests.before,
+        afterAnalysisDigest: analysisDigests.after,
+        beforeCta: activeBeforeCta,
+        afterCta: activeAfterCta,
+        patches: activePatches,
+        stress: stress ? 'glare' : null,
+        aligned: framing.aligned,
+        sameFramingConfirmed,
+        autoAlignedPair,
+        view: {
+          palette: 'original',
+          opacity,
+          mode: viewMode,
+          curtainPosition: splitPos,
+          showFixations,
+        },
+        results: currentResults,
+        metrics: comparisonMetrics,
+        fixtureChecks: null,
+      })
+    } catch {
+      return null
+    }
+  }, [
+    currentResults,
+    comparisonMetrics,
+    analysisDigests,
+    compareMode,
+    activeBeforeImage,
+    activeAfterImage,
+    activeBeforeCta,
+    activeAfterCta,
+    activePatches,
+    stress,
+    framing.aligned,
+    sameFramingConfirmed,
+    autoAlignedPair,
+    opacity,
+    viewMode,
+    splitPos,
+    showFixations,
+  ])
 
   // Display canvases
   const beforePlainCanvas = useMemo(
@@ -492,6 +624,61 @@ export default function App() {
     setCompareMode(nextMode)
   }, [])
 
+  /**
+   * Apply a replay-verified Decision Report: the imported configuration is
+   * restored and the freshly recomputed results replace the settled snapshot.
+   */
+  const handleRestoreReport = useCallback((payload: DecisionReportRestorePayload) => {
+    const { report, beforeImage, afterImage, results } = payload
+    const nextMode = report.comparison.mode
+    const nextStress = report.comparison.stress === 'glare'
+    const nextPatches: Patch[] = report.comparison.patches.map((p, index) => ({
+      id: `restored-${p.kind}-${index}`,
+      kind: p.kind,
+      rect: p.rect,
+    }))
+    const restoredBeforeCta = report.comparison.before.cta ?? DEFAULT_UPLOAD_CTA
+    const restoredAfterCta = report.comparison.after.cta ?? DEFAULT_UPLOAD_CTA
+    const effectiveAfterCta = nextMode === 'pair' ? restoredAfterCta : restoredBeforeCta
+
+    setCompareMode(nextMode)
+    setStress(nextStress)
+    setSameFramingConfirmed(report.comparison.aligned)
+    setOpacity(report.view.opacity)
+    setSplitPos(report.view.curtainPosition)
+    setShowFixations([
+      report.view.showFixations[0],
+      report.view.showFixations[1],
+      report.view.showFixations[2],
+    ])
+    if (report.view.mode !== 'side-by-side') setViewMode(report.view.mode)
+
+    if (nextMode === 'pair') {
+      setPairBeforeImage(beforeImage)
+      setPairAfterImage(afterImage)
+      setPairBeforeCta(restoredBeforeCta)
+      setPairAfterCta(restoredAfterCta)
+    } else {
+      setImage(beforeImage)
+      setCta(restoredBeforeCta)
+      setPatches(nextMode === 'patches' ? nextPatches : [])
+    }
+
+    setSettled({
+      revision: -1,
+      inputKey: buildInputKey({
+        compareMode: nextMode,
+        before: beforeImage,
+        after: nextMode === 'pair' ? afterImage : beforeImage,
+        beforeCta: restoredBeforeCta,
+        afterCta: effectiveAfterCta,
+        patches: nextMode === 'patches' ? nextPatches : [],
+        stress: nextStress,
+      }),
+      results,
+    })
+  }, [])
+
   const handleAddPatch = useCallback((kind: PatchKind, rect: NormRect) => {
     setPatches((prev) => [
       ...prev,
@@ -658,6 +845,15 @@ export default function App() {
                     results={currentResults}
                     metrics={comparisonMetrics}
                     pending={isPending}
+                  />
+
+                  <DecisionReportExport
+                    copy={copy.predict.report}
+                    report={decisionReport}
+                    pending={isPending}
+                    beforeCanvas={beforeCanvas}
+                    afterCanvas={afterCanvas}
+                    onRestore={handleRestoreReport}
                   />
 
                   <div className="rounded-2xl border border-edge bg-panel/40 px-4 py-3 text-xs text-slate-400">

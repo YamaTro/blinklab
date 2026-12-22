@@ -3,6 +3,7 @@
  */
 
 import { analysisSize } from './engine/analysis'
+import type { EngineImage } from './engine/saliency'
 import { drawPreset, getPreset, type Ctx2D, type PresetArtwork } from './presets/presets'
 
 export interface LoadedImage {
@@ -138,6 +139,16 @@ export async function readAnalysisPixels(source: LoadedImage): Promise<ImageData
   return ctx.getImageData(0, 0, small.width, small.height)
 }
 
+/**
+ * Read the exact working-resolution RGBA buffer that the worker scores for a
+ * loaded image. The Decision Report export/import path uses this so the
+ * SHA-256 `analysisInputDigest` is always computed over the same bytes the
+ * engine analysed (before stress simulation and before patches).
+ */
+export async function readAnalysisEngineImage(source: LoadedImage): Promise<EngineImage> {
+  const pixels = await readAnalysisPixels(source)
+  return { width: pixels.width, height: pixels.height, data: pixels.data }
+}
 /** Draw an image into a new canvas scaled down to the given width. */
 export function downscaleCanvas(src: HTMLCanvasElement, targetWidth: number): HTMLCanvasElement {
   const scale = targetWidth / src.width
