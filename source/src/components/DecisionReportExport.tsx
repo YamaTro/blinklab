@@ -460,7 +460,7 @@ export default function DecisionReportExport({
             type="button"
             onClick={onReportPicked}
             disabled={busy}
-            className="rounded-lg border border-accent/50 bg-accent/10 px-4 py-2 text-sm font-semibold text-white hover:bg-accent/20 disabled:opacity-40"
+            className="min-h-10 rounded-lg border border-accent/50 bg-accent/10 px-4 py-2 text-sm font-semibold text-white hover:bg-accent/20 disabled:opacity-40"
           >
             {copy.importButton}
           </button>

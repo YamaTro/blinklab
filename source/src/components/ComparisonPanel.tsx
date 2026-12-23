@@ -313,7 +313,7 @@ export default function ComparisonPanel(props: ComparisonPanelProps) {
                       type="button"
                       onClick={() => onSelectPairPreset('before', p.id)}
                       className={
-                        'rounded border px-2 py-1 text-[11px] font-medium transition ' +
+                        'min-h-10 rounded border px-2 py-1 text-[11px] font-medium transition ' +
                         (beforeImage.source === 'preset' && beforeImage.id === p.id
                           ? 'border-accent bg-accent/15 text-white'
                           : 'border-edge bg-white/5 text-slate-300 hover:text-white')
@@ -365,7 +365,7 @@ export default function ComparisonPanel(props: ComparisonPanelProps) {
                       type="button"
                       onClick={() => onSelectPairPreset('after', p.id)}
                       className={
-                        'rounded border px-2 py-1 text-[11px] font-medium transition ' +
+                        'min-h-10 rounded border px-2 py-1 text-[11px] font-medium transition ' +
                         (afterImage.source === 'preset' && afterImage.id === p.id
                           ? 'border-accent bg-accent/15 text-white'
                           : 'border-edge bg-white/5 text-slate-300 hover:text-white')
