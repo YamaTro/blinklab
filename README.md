@@ -139,6 +139,10 @@ node scripts/calibrate.ts                            # byte-identical to the kic
 npm run typecheck && npm run build
 ```
 
+`npm run typecheck` covers `source/src` only - `source/scripts` is outside the
+tsconfig program, so the benchmark scripts are checked by running them, not by
+`tsc`.
+
 ## Run it
 
 ```bash

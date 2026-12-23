@@ -39,7 +39,7 @@ import type {
 
 export const TRACK_B_RESULTS_SCHEMA_VERSION = 1
 
-const DEFAULT_MANIFEST_URL = new URL('../../test-data/track-b/manifest.json', import.meta.url)
+export const DEFAULT_MANIFEST_URL = new URL('../../test-data/track-b/manifest.json', import.meta.url)
 const DEFAULT_OUT_URL = new URL('../benchmark/track-b-v1-v2.json', import.meta.url)
 
 export type FactorBreakdownVector = FactorVector
@@ -274,7 +274,7 @@ interface PreSmoothingChannels {
   center: Float32Array
 }
 
-function extractPreSmoothingChannels(
+export function extractPreSmoothingChannels(
   img: EngineImage,
   mapWidth = 256,
 ): PreSmoothingChannels {
@@ -417,7 +417,7 @@ function sha256Hex(buf: Buffer | string): string {
   return createHash('sha256').update(buf).digest('hex')
 }
 
-async function loadWorkingPng(
+export async function loadWorkingPng(
   filePath: string,
   expectedSha256: string,
   expectedSize: [number, number],
@@ -765,7 +765,7 @@ function verifyDisjointPillBoundsOnSide(
   }
 }
 
-function evaluatePairForModel(
+export function evaluatePairForModel(
   pair: ManifestPair,
   imgA: EngineImage,
   chA: PreSmoothingChannels,
@@ -1019,7 +1019,7 @@ function evaluatePairForModel(
   }
 }
 
-function summarizeSubset(
+export function summarizeSubset(
   rows: readonly { id: string; pass: boolean }[],
   expectedTotal: number,
   label: string,
