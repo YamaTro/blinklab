@@ -1,6 +1,6 @@
 # BlinkLab
 
-**Predict - and prove - where users look in the first 5 seconds, before you ship.**
+**Compare predicted visual salience before and after a UI edit, in your browser.**
 
 BlinkLab is a 100% client-side tool for landing pages, product screens and pitch
 slides. Paste a screenshot (or pick one of the built-in preset screens) and
